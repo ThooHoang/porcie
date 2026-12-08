@@ -68,6 +68,7 @@ enum DishActions {
         guard let outcome = try? state.eat(at: now) else { return }
         dish.apply(state)
         let event = log(.ate, on: dish, at: now, grams: outcome.grams, context: context)
+        event.recalcSequence = outcome.recalcSequence
         if outcome.archived { _ = log(.archived, on: dish, at: now, context: context) }
         try commit(context)
         router.didEat(dish: dish, eventUID: event.uid, portionsLeft: outcome.portionsLeft)
@@ -85,7 +86,7 @@ enum DishActions {
     static func undoEat(_ event: DishEvent, of dish: Dish, context: ModelContext) throws {
         guard event.kind == .ate else { return }
         var state = dish.state
-        let unarchived = state.undoEat(ateAt: event.date)
+        let unarchived = state.undoEat(recalcSequence: event.recalcSequence)
         dish.apply(state)
         dish.events.removeAll { $0.uid == event.uid }
         context.delete(event)

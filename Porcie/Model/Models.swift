@@ -56,6 +56,8 @@ final class Dish {
     var recalcGrossGrams: Int?
     var recalcPortionsLeft: Int?
     var recalcGramsExact: Double?
+    /// Sequence number of the latest recalculation (0 = none). See `RecalcRecord.sequence`.
+    var recalcSequence: Int = 0
     var eatenSinceRecalc: Int = 0
     @Relationship(deleteRule: .cascade, inverse: \DishEvent.dish) var events: [DishEvent] = []
 
@@ -73,6 +75,8 @@ final class DishEvent {
     var grams: Int?
     /// Previous portion size (recalculated / edited).
     var oldGrams: Int?
+    /// `.ate` only: the dish's recalculation sequence when this portion was eaten (undo rule).
+    var recalcSequence: Int = 0
     var dish: Dish?
 
     init(kind: DishEventKind, date: Date, grams: Int? = nil, oldGrams: Int? = nil) {
@@ -93,7 +97,8 @@ extension Dish {
     var state: DishState {
         var recalc: RecalcRecord?
         if let d = recalcDate, let g = recalcGrossGrams, let l = recalcPortionsLeft, let e = recalcGramsExact {
-            recalc = RecalcRecord(date: d, grossGrams: g, portionsLeft: l, gramsPerPortionExact: e)
+            recalc = RecalcRecord(date: d, grossGrams: g, portionsLeft: l, gramsPerPortionExact: e,
+                                  sequence: max(1, recalcSequence))
         }
         return DishState(name: name, containerName: containerName, tareGrams: tareGrams, grossGrams: grossGrams,
                          portionsTotal: portionsTotal, portionsEaten: portionsEaten,
@@ -118,6 +123,7 @@ extension Dish {
         recalcGrossGrams = s.lastRecalc?.grossGrams
         recalcPortionsLeft = s.lastRecalc?.portionsLeft
         recalcGramsExact = s.lastRecalc?.gramsPerPortionExact
+        recalcSequence = s.recalcSequence
         eatenSinceRecalc = s.eatenSinceRecalc
     }
 

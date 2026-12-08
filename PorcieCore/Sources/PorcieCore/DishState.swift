@@ -6,12 +6,16 @@ public struct RecalcRecord: Equatable, Sendable {
     public var grossGrams: Int
     public var portionsLeft: Int
     public var gramsPerPortionExact: Double
+    /// 1 for the first recalculation of the dish, 2 for the second, … (0 = no recalculation).
+    /// Each eat stores the sequence current at that moment; undo compares numbers, never clocks.
+    public var sequence: Int
 
-    public init(date: Date, grossGrams: Int, portionsLeft: Int, gramsPerPortionExact: Double) {
+    public init(date: Date, grossGrams: Int, portionsLeft: Int, gramsPerPortionExact: Double, sequence: Int = 1) {
         self.date = date
         self.grossGrams = grossGrams
         self.portionsLeft = portionsLeft
         self.gramsPerPortionExact = gramsPerPortionExact
+        self.sequence = sequence
     }
 }
 
@@ -30,6 +34,8 @@ public struct EatOutcome: Equatable, Sendable {
     public var portionsLeft: Int
     /// `true` when this was the last portion and the dish moved to "hotové".
     public var archived: Bool
+    /// Recalculation sequence at the time of eating; store it on the eat event for undo.
+    public var recalcSequence: Int
 }
 
 public struct RecalcOutcome: Equatable, Sendable {
@@ -52,8 +58,10 @@ public struct EditOutcome: Equatable, Sendable {
 ///   - after a recalculation: `max(0, min(portionsTotal, recalc.portionsLeft − eatenSinceRecalc))`
 ///     (the re-weigh is the newest truth about what is in the box).
 /// * Eating logs the current rounded grams, and archives the dish when the last portion is eaten.
-/// * Undo of an eat that happened **after** the latest recalculation gives the portion back;
-///   undo of an older eat only fixes the history counter (the re-weigh already saw the real amount).
+/// * Undo of an eat logged **after** the latest recalculation (same recalc sequence number) gives
+///   the portion back; undo of an older eat only fixes the history counter (the re-weigh already
+///   saw the real amount). Sequence numbers, not timestamps, so equal times or clock changes can't
+///   confuse it.
 /// * Edit (Upraviť) replaces name, container, weight, portions, cooked date and shelf life.
 ///   Without a recalculation the portion size is recomputed from the edited original entry.
 ///   With a recalculation the latest recalc portion size is kept (the form says so).
@@ -118,6 +126,8 @@ public struct DishState: Equatable, Sendable {
 
     public var gramsPerPortion: Int { PortionMath.roundedGrams(gramsPerPortionExact) }
     public var isArchived: Bool { archivedAt != nil }
+    /// Sequence number of the latest recalculation (0 = none yet).
+    public var recalcSequence: Int { lastRecalc?.sequence ?? 0 }
 
     public var eatBy: CivilDate {
         Freshness.eatBy(cookedDay: cookedDate, shelfLifeDays: shelfLifeDays)
@@ -154,16 +164,18 @@ public struct DishState: Equatable, Sendable {
             archivedAt = date
             archivedNow = true
         }
-        return EatOutcome(grams: grams, portionsLeft: portionsLeft, archived: archivedNow)
+        return EatOutcome(grams: grams, portionsLeft: portionsLeft, archived: archivedNow,
+                          recalcSequence: recalcSequence)
     }
 
     /// Undo one eaten portion (undo banner "Späť", or swipe-delete of a history row).
+    /// `recalcSequence` is the value stored on the eat event (`EatOutcome.recalcSequence`).
     /// Returns `true` when the dish was un-archived.
     @discardableResult
-    public mutating func undoEat(ateAt: Date) -> Bool {
+    public mutating func undoEat(recalcSequence eventSequence: Int) -> Bool {
         guard portionsEaten > 0 else { return false }
         portionsEaten -= 1
-        if let r = lastRecalc, ateAt >= r.date, eatenSinceRecalc > 0 {
+        if let r = lastRecalc, eventSequence == r.sequence, eatenSinceRecalc > 0 {
             eatenSinceRecalc -= 1
         }
         refresh()
@@ -189,7 +201,8 @@ public struct DishState: Equatable, Sendable {
         if case .failure(let err) = recalcPreview(grossGrams: current, portionsLeft: newLeft) { throw err }
         let old = gramsPerPortion
         let exact = Double(current - tareGrams) / Double(newLeft)
-        lastRecalc = RecalcRecord(date: date, grossGrams: current, portionsLeft: newLeft, gramsPerPortionExact: exact)
+        lastRecalc = RecalcRecord(date: date, grossGrams: current, portionsLeft: newLeft, gramsPerPortionExact: exact,
+                                  sequence: recalcSequence + 1)
         eatenSinceRecalc = 0
         gramsPerPortionExact = exact
         refresh()

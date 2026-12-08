@@ -44,7 +44,7 @@ final class DishStateTests: XCTestCase {
         var d = newDish(portions: 1)
         let out = try d.eat(at: T.today)
         XCTAssertTrue(out.archived)
-        let unarchived = d.undoEat(ateAt: T.today)
+        let unarchived = d.undoEat(recalcSequence: 0)
         XCTAssertTrue(unarchived)
         XCTAssertNil(d.archivedAt)
         XCTAssertEqual(d.portionsLeft, 1)
@@ -53,7 +53,7 @@ final class DishStateTests: XCTestCase {
 
     func testUndoWithNothingEatenIsNoOp() {
         var d = newDish()
-        XCTAssertFalse(d.undoEat(ateAt: T.today))
+        XCTAssertFalse(d.undoEat(recalcSequence: 0))
         XCTAssertEqual(d.portionsLeft, 4)
         XCTAssertEqual(d.portionsEaten, 0)
     }
@@ -110,12 +110,59 @@ final class DishStateTests: XCTestCase {
         _ = try d.eat(at: late)
         XCTAssertEqual(d.portionsLeft, 1)
         // Undo the eat after the re-weigh → portion back.
-        d.undoEat(ateAt: late)
+        d.undoEat(recalcSequence: 1)
         XCTAssertEqual(d.portionsLeft, 2)
         // Removing the eat from before the re-weigh only fixes the history counter.
-        d.undoEat(ateAt: early)
+        d.undoEat(recalcSequence: 0)
         XCTAssertEqual(d.portionsLeft, 2)
         XCTAssertEqual(d.portionsEaten, 0)
+    }
+
+    func testEatStoresRecalcSequence() throws {
+        var d = newDish()
+        XCTAssertEqual(try d.eat(at: T.date(2026, 12, 6)).recalcSequence, 0)
+        _ = try d.recalculate(grossGrams: 860, portionsLeft: 2, at: T.date(2026, 12, 7))
+        XCTAssertEqual(d.recalcSequence, 1)
+        XCTAssertEqual(try d.eat(at: T.today).recalcSequence, 1)
+        _ = try d.recalculate(grossGrams: 640, portionsLeft: 1, at: T.today)
+        XCTAssertEqual(d.recalcSequence, 2)
+    }
+
+    func testUndoWithEqualTimestampsUsesSequence() throws {
+        // An eat right before a re-weigh shares its timestamp with the re-weigh and with the next eat.
+        var d = newDish()
+        let t = T.today
+        let before = try d.eat(at: t)
+        _ = try d.recalculate(grossGrams: 1110, portionsLeft: 3, at: t)
+        let after = try d.eat(at: t)
+        XCTAssertEqual(d.portionsLeft, 2)
+        // Undo of the older eat: no portion back (the re-weigh already counted it).
+        d.undoEat(recalcSequence: before.recalcSequence)
+        XCTAssertEqual(d.portionsLeft, 2)
+        XCTAssertEqual(d.eatenSinceRecalc, 1)
+        // Undo of the eat after the re-weigh: portion back.
+        d.undoEat(recalcSequence: after.recalcSequence)
+        XCTAssertEqual(d.portionsLeft, 3)
+        XCTAssertEqual(d.portionsEaten, 0)
+    }
+
+    func testUndoWithClockMovingBackward() throws {
+        // The phone clock jumps back: the eat after the re-weigh has an *earlier* timestamp.
+        var d = newDish()
+        _ = try d.recalculate(grossGrams: 1110, portionsLeft: 3, at: T.date(2026, 12, 8, 18, 0))
+        let after = try d.eat(at: T.date(2026, 12, 8, 9, 0))
+        XCTAssertEqual(d.portionsLeft, 2)
+        d.undoEat(recalcSequence: after.recalcSequence)
+        XCTAssertEqual(d.portionsLeft, 3, "still gives the portion back")
+    }
+
+    func testUndoOfEatFromAnOlderRecalc() throws {
+        var d = newDish()
+        _ = try d.recalculate(grossGrams: 1110, portionsLeft: 3, at: T.date(2026, 12, 7))
+        let first = try d.eat(at: T.date(2026, 12, 7, 13, 0))
+        _ = try d.recalculate(grossGrams: 860, portionsLeft: 2, at: T.date(2026, 12, 8))
+        d.undoEat(recalcSequence: first.recalcSequence)
+        XCTAssertEqual(d.portionsLeft, 2, "the newer re-weigh already saw the real amount")
     }
 
     // MARK: Edit
@@ -153,7 +200,7 @@ final class DishStateTests: XCTestCase {
         XCTAssertTrue(d.isArchived)
         XCTAssertEqual(d.portionsEaten, 3, "eaten portions are never forgotten")
         // Undo one eat: still covered (2 total, 2 eaten) → stays archived.
-        d.undoEat(ateAt: T.today)
+        d.undoEat(recalcSequence: 0)
         XCTAssertEqual(d.portionsLeft, 0)
         XCTAssertTrue(d.isArchived)
     }
@@ -184,7 +231,7 @@ final class DishStateTests: XCTestCase {
         let t1 = T.date(2026, 12, 8, 13, 0)
         XCTAssertEqual(try d.eat(at: t1).portionsLeft, 2)
         // Undo gives exactly one back.
-        d.undoEat(ateAt: t1)
+        d.undoEat(recalcSequence: 1)
         XCTAssertEqual(d.portionsLeft, 3)
 
         XCTAssertEqual(try d.eat(at: T.date(2026, 12, 8, 14, 0)).portionsLeft, 2)
@@ -195,7 +242,7 @@ final class DishStateTests: XCTestCase {
         XCTAssertTrue(last.archived, "three eats for three shown portions")
 
         // Undo of the last portion reopens the dish with one portion.
-        XCTAssertTrue(d.undoEat(ateAt: lastAt))
+        XCTAssertTrue(d.undoEat(recalcSequence: 1))
         XCTAssertFalse(d.isArchived)
         XCTAssertEqual(d.portionsLeft, 1)
         XCTAssertTrue(try d.eat(at: lastAt).archived)
@@ -222,11 +269,11 @@ final class DishStateTests: XCTestCase {
         let last = try d.eat(at: e3)
         XCTAssertEqual(last.portionsLeft, 0)
         XCTAssertTrue(last.archived, "one eat for the one shown portion")
-        XCTAssertTrue(d.undoEat(ateAt: e3), "undo of the last portion reopens")
+        XCTAssertTrue(d.undoEat(recalcSequence: 1), "undo of the last portion reopens")
         XCTAssertEqual(d.portionsLeft, 1)
         // Undoing the eats from before the edit can never show more than the total.
-        d.undoEat(ateAt: e2)
-        d.undoEat(ateAt: e1)
+        d.undoEat(recalcSequence: 1)
+        d.undoEat(recalcSequence: 1)
         XCTAssertEqual(d.portionsLeft, 1)
         XCTAssertEqual(d.portionsEaten, 0)
     }
@@ -256,7 +303,7 @@ final class DishStateTests: XCTestCase {
     // MARK: Restore
 
     func testRestoreDerivesPortionsLeft() {
-        let r = RecalcRecord(date: T.today, grossGrams: 860, portionsLeft: 2, gramsPerPortionExact: 220)
+        let r = RecalcRecord(date: T.today, grossGrams: 860, portionsLeft: 2, gramsPerPortionExact: 220, sequence: 1)
         let d = DishState(name: "x", containerName: "y", tareGrams: 420, grossGrams: 1340, portionsTotal: 4,
                           portionsEaten: 3, gramsPerPortionExact: 220, cookedDate: T.day(2026, 12, 8), shelfLifeDays: 5,
                           archivedAt: nil, lastRecalc: r, eatenSinceRecalc: 1)
