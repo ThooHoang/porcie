@@ -31,6 +31,7 @@ struct DishFormView: View {
     @State private var touched: Set<DishField> = []
     @State private var showDiscard = false
     @State private var showNewContainer = false
+    @State private var saveFailed = false
     @FocusState private var focus: Focus?
 
     private let initial: Snapshot
@@ -186,6 +187,7 @@ struct DishFormView: View {
                     touched.insert(.container)
                 }
             }
+            .saveErrorAlert(isPresented: $saveFailed)
         }
         .presentationDetents([.large])
         .interactiveDismissDisabled(isDirty)
@@ -348,13 +350,18 @@ struct DishFormView: View {
         touched = Set(DishField.allCases)
         guard case .success(let input) = DishValidation.validate(draft, now: .now, calendar: .current),
               let container = selected else { return }
-        ShelfLifeStore.remember(input.shelfLifeDays, for: input.name)
-        switch mode {
-        case .new:
-            DishActions.create(input, container: container, context: context)
-        case .edit(let dish):
-            DishActions.edit(dish, input: input, container: container, context: context)
+        do {
+            switch mode {
+            case .new:
+                try DishActions.create(input, container: container, context: context)
+            case .edit(let dish):
+                try DishActions.edit(dish, input: input, container: container, context: context)
+            }
+        } catch {
+            saveFailed = true // keep the form open with everything Adam typed
+            return
         }
+        ShelfLifeStore.remember(input.shelfLifeDays, for: input.name)
         dismiss()
     }
 }

@@ -12,6 +12,7 @@ struct DetailView: View {
     @State private var confirmArchive = false
     @State private var confirmDelete = false
     @State private var isLeaving = false
+    @State private var saveFailed = false
     @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 64
 
     var body: some View {
@@ -26,6 +27,11 @@ struct DetailView: View {
             showRecalc = false
             showEdit = false
         }
+        .saveErrorAlert(isPresented: $saveFailed)
+    }
+
+    private func attempt(_ action: () throws -> Void) {
+        do { try action() } catch { saveFailed = true }
     }
 
     private var content: some View {
@@ -46,8 +52,10 @@ struct DetailView: View {
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             if event.kind == .ate {
                                 Button("Vymazať", systemImage: "trash", role: .destructive) {
-                                    DishActions.undoEat(event, of: dish, context: context)
-                                    router.hideBanner()
+                                    attempt {
+                                        try DishActions.undoEat(event, of: dish, context: context)
+                                        router.hideBanner()
+                                    }
                                 }
                             }
                         }
@@ -139,7 +147,7 @@ struct DetailView: View {
             }
 
             Button {
-                DishActions.eat(dish, context: context, router: router)
+                attempt { try DishActions.eat(dish, context: context, router: router) }
             } label: {
                 Label("Zjedol som porciu", systemImage: "fork.knife")
                     .fontWeight(.semibold)
@@ -153,7 +161,7 @@ struct DetailView: View {
     }
 
     private func archive() {
-        DishActions.archive(dish, context: context)
+        attempt { try DishActions.archive(dish, context: context) }
     }
 
     private func deleteDish() {
@@ -166,7 +174,7 @@ struct DetailView: View {
         let ctx = context
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))
-            DishActions.delete(target, context: ctx)
+            try? DishActions.delete(target, context: ctx)
         }
     }
 }
@@ -244,6 +252,7 @@ struct PrepocitatView: View {
     private enum Field: Hashable { case weight }
     @FocusState private var focus: Field?
     @State private var weightTouched = false
+    @State private var saveFailed = false
 
     init(dish: Dish) {
         self.dish = dish
@@ -341,14 +350,19 @@ struct PrepocitatView: View {
                 try? await Task.sleep(for: .milliseconds(400))
                 focus = .weight
             }
+            .saveErrorAlert(isPresented: $saveFailed)
         }
         .presentationDetents([.medium, .large])
     }
 
     private func save() {
         guard let gross, newGrams != nil else { return }
-        if DishActions.recalculate(dish, grossGrams: gross, portionsLeft: portionsLeft, context: context) {
-            dismiss()
+        do {
+            if try DishActions.recalculate(dish, grossGrams: gross, portionsLeft: portionsLeft, context: context) {
+                dismiss()
+            }
+        } catch {
+            saveFailed = true // the sheet stays open with the values Adam typed
         }
     }
 }

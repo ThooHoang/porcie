@@ -6,6 +6,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var context
     @State private var backgroundedAt: Date?
+    @State private var saveFailed = false
 
     /// After this long in the background the app always reopens on Prehľad (NFC tag flow).
     private let resetAfter: TimeInterval = 5 * 60
@@ -25,12 +26,17 @@ struct RootView: View {
         .safeAreaInset(edge: .bottom) {
             if let banner = router.banner {
                 UndoBannerView(text: banner.text) {
-                    DishActions.undo(banner, context: context)
-                    router.hideBanner()
+                    do {
+                        try DishActions.undo(banner, context: context)
+                        router.hideBanner()
+                    } catch {
+                        saveFailed = true
+                    }
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .saveErrorAlert(isPresented: $saveFailed)
         .sensoryFeedback(.success, trigger: router.eatTick)
         .environment(router)
         .onChange(of: scenePhase) { _, phase in

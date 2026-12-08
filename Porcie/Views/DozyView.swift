@@ -12,6 +12,7 @@ struct DozyView: View {
     @State private var showNew = false
     @State private var editing: FoodContainer?
     @State private var deleting: FoodContainer?
+    @State private var saveFailed = false
 
     var body: some View {
         ScrollView {
@@ -58,13 +59,16 @@ struct DozyView: View {
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible,
                             presenting: deleting) { c in
-            Button("Vymazať", role: .destructive) { DishActions.deleteContainer(c, context: context) }
+            Button("Vymazať", role: .destructive) {
+                do { try DishActions.deleteContainer(c, context: context) } catch { saveFailed = true }
+            }
         }
         .onChange(of: router.resetTick) { _, _ in
             showNew = false
             editing = nil
             deleting = nil
         }
+        .saveErrorAlert(isPresented: $saveFailed)
     }
 
     private func card(_ c: FoodContainer) -> some View {
@@ -130,6 +134,7 @@ struct ContainerFormView: View {
     @State private var showCamera = false
     @State private var showDiscard = false
     @State private var touched: Set<Focus> = []
+    @State private var saveFailed = false
     @FocusState private var focus: Focus?
     private let initialName: String
     private let initialTare: String
@@ -264,6 +269,7 @@ struct ContainerFormView: View {
                 try? await Task.sleep(for: .milliseconds(500))
                 focus = .name
             }
+            .saveErrorAlert(isPresented: $saveFailed)
         }
         .interactiveDismissDisabled(isDirty)
     }
@@ -271,12 +277,17 @@ struct ContainerFormView: View {
     private func save() {
         guard isValid, let tare else { return }
         let cleanName = DishValidation.trimmed(name)
-        switch mode {
-        case .new:
-            let c = DishActions.createContainer(name: cleanName, tareGrams: tare, photo: photo, context: context)
-            onCreated?(c)
-        case .edit(let c):
-            DishActions.updateContainer(c, name: cleanName, tareGrams: tare, photo: photo, context: context)
+        do {
+            switch mode {
+            case .new:
+                let c = try DishActions.createContainer(name: cleanName, tareGrams: tare, photo: photo, context: context)
+                onCreated?(c)
+            case .edit(let c):
+                try DishActions.updateContainer(c, name: cleanName, tareGrams: tare, photo: photo, context: context)
+            }
+        } catch {
+            saveFailed = true
+            return
         }
         dismiss()
     }

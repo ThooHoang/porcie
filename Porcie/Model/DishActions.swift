@@ -4,6 +4,10 @@ import SwiftUI
 import PorcieCore
 
 /// All writes to the store. Views call these; the rules themselves live in `DishState` (PorcieCore).
+///
+/// Every mutation is saved right away. When `context.save()` fails, the context is rolled back
+/// (nothing stays pending) and the error is thrown, so the view can keep its form open and show
+/// the "Nepodarilo sa uložiť" alert. Rule violations (e.g. eating an archived dish) are silent no-ops.
 @MainActor
 enum DishActions {
 
@@ -16,27 +20,35 @@ enum DishActions {
         return event
     }
 
-    private static func save(_ context: ModelContext) {
-        do { try context.save() } catch { print("Porcie: save failed: \(error)") }
+    /// Saves, or rolls back every pending change and rethrows.
+    private static func commit(_ context: ModelContext) throws {
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            print("Porcie: save failed, rolled back: \(error)")
+            throw error
+        }
     }
 
     // MARK: Create / edit
 
     @discardableResult
-    static func create(_ input: DishInput, container: FoodContainer, context: ModelContext, now: Date = .now) -> Dish {
+    static func create(_ input: DishInput, container: FoodContainer, context: ModelContext,
+                       now: Date = .now) throws -> Dish {
         let state = DishState(input: input)
         let dish = Dish(createdAt: now)
         context.insert(dish)
         dish.apply(state)
         dish.container = container
         _ = log(.cooked, on: dish, at: now, grams: state.gramsPerPortion, context: context)
-        save(context)
+        try commit(context)
         return dish
     }
 
     @discardableResult
     static func edit(_ dish: Dish, input: DishInput, container: FoodContainer, context: ModelContext,
-                     now: Date = .now) -> EditOutcome? {
+                     now: Date = .now) throws -> EditOutcome? {
         var state = dish.state
         let old = state.gramsPerPortion
         guard let outcome = try? state.applyEdit(input, at: now) else { return nil }
@@ -44,33 +56,33 @@ enum DishActions {
         dish.container = container
         _ = log(.edited, on: dish, at: now, grams: state.gramsPerPortion, oldGrams: old, context: context)
         if outcome.archived { _ = log(.archived, on: dish, at: now, context: context) }
-        save(context)
+        try commit(context)
         return outcome
     }
 
     // MARK: Eat / undo
 
-    /// "Zjedol som porciu": commits immediately and shows the undo banner.
-    static func eat(_ dish: Dish, context: ModelContext, router: AppRouter, now: Date = .now) {
+    /// "Zjedol som porciu": commits immediately, then shows the undo banner (only after a successful save).
+    static func eat(_ dish: Dish, context: ModelContext, router: AppRouter, now: Date = .now) throws {
         var state = dish.state
         guard let outcome = try? state.eat(at: now) else { return }
         dish.apply(state)
         let event = log(.ate, on: dish, at: now, grams: outcome.grams, context: context)
         if outcome.archived { _ = log(.archived, on: dish, at: now, context: context) }
-        save(context)
+        try commit(context)
         router.didEat(dish: dish, eventUID: event.uid, portionsLeft: outcome.portionsLeft)
     }
 
     /// Undo banner "Späť".
-    static func undo(_ banner: UndoBanner, context: ModelContext) {
+    static func undo(_ banner: UndoBanner, context: ModelContext) throws {
         let dish = banner.dish
         guard dish.modelContext != nil,
               let event = dish.events.first(where: { $0.uid == banner.eventUID }) else { return }
-        undoEat(event, of: dish, context: context)
+        try undoEat(event, of: dish, context: context)
     }
 
     /// Removes one `.ate` event and gives the portion back (rules in `DishState.undoEat`).
-    static func undoEat(_ event: DishEvent, of dish: Dish, context: ModelContext) {
+    static func undoEat(_ event: DishEvent, of dish: Dish, context: ModelContext) throws {
         guard event.kind == .ate else { return }
         var state = dish.state
         let unarchived = state.undoEat(ateAt: event.date)
@@ -82,57 +94,61 @@ enum DishActions {
             dish.events.removeAll { $0.kind == .archived }
             markers.forEach { context.delete($0) }
         }
-        save(context)
+        try commit(context)
     }
 
     // MARK: Recalc / archive / delete
 
-    static func recalculate(_ dish: Dish, grossGrams: Int, portionsLeft: Int, context: ModelContext, now: Date = .now) -> Bool {
+    /// Returns `false` when the re-weigh is invalid (nothing changed); throws when saving failed.
+    @discardableResult
+    static func recalculate(_ dish: Dish, grossGrams: Int, portionsLeft: Int, context: ModelContext,
+                            now: Date = .now) throws -> Bool {
         var state = dish.state
         guard let outcome = try? state.recalculate(grossGrams: grossGrams, portionsLeft: portionsLeft, at: now) else {
             return false
         }
         dish.apply(state)
         _ = log(.recalculated, on: dish, at: now, grams: outcome.newGrams, oldGrams: outcome.oldGrams, context: context)
-        save(context)
+        try commit(context)
         return true
     }
 
     /// "Hotovo, zjedené".
-    static func archive(_ dish: Dish, context: ModelContext, now: Date = .now) {
+    static func archive(_ dish: Dish, context: ModelContext, now: Date = .now) throws {
         var state = dish.state
         state.archive(at: now)
         dish.apply(state)
         _ = log(.archived, on: dish, at: now, context: context)
-        save(context)
+        try commit(context)
     }
 
-    static func delete(_ dish: Dish, context: ModelContext) {
+    static func delete(_ dish: Dish, context: ModelContext) throws {
         context.delete(dish)
-        save(context)
+        try commit(context)
     }
 
     // MARK: Containers
 
     @discardableResult
-    static func createContainer(name: String, tareGrams: Int, photo: Data?, context: ModelContext) -> FoodContainer {
+    static func createContainer(name: String, tareGrams: Int, photo: Data?, context: ModelContext) throws -> FoodContainer {
         let c = FoodContainer(name: name, tareGrams: tareGrams, photo: photo)
         context.insert(c)
-        save(context)
+        try commit(context)
         return c
     }
 
-    static func updateContainer(_ c: FoodContainer, name: String, tareGrams: Int, photo: Data?, context: ModelContext) {
+    static func updateContainer(_ c: FoodContainer, name: String, tareGrams: Int, photo: Data?,
+                                context: ModelContext) throws {
         c.name = name
         c.tareGrams = tareGrams
         c.photo = photo
-        save(context)
+        try commit(context)
     }
 
-    static func deleteContainer(_ c: FoodContainer, context: ModelContext) {
+    static func deleteContainer(_ c: FoodContainer, context: ModelContext) throws {
         guard !c.isInUse else { return }
         context.delete(c)
-        save(context)
+        try commit(context)
     }
 }
 

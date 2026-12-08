@@ -134,6 +134,19 @@ struct ErrorText: View {
     }
 }
 
+// MARK: Save error alert
+
+extension View {
+    /// Shown when `DishActions` could not save (the change was rolled back, nothing is half-saved).
+    func saveErrorAlert(isPresented: Binding<Bool>) -> some View {
+        alert("Nepodarilo sa uložiť", isPresented: isPresented) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Nepodarilo sa uložiť zmenu, nič sa nezmenilo. Skús to znova. Ak to nepomôže, zatvor a znova otvor appku.")
+        }
+    }
+}
+
 // MARK: Undo banner (the only custom view, SPEC §6.3)
 
 struct UndoBannerView: View {

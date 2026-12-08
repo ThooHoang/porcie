@@ -9,6 +9,7 @@ struct PrehladView: View {
     @Query private var dishes: [Dish]
     @State private var recalcDish: Dish?
     @State private var archiveCandidate: Dish?
+    @State private var saveFailed = false
 
     private var activeDishes: [Dish] {
         let cal = Calendar.current
@@ -92,7 +93,7 @@ struct PrehladView: View {
                                                  set: { if !$0 { archiveCandidate = nil } }),
                             titleVisibility: .visible,
                             presenting: archiveCandidate) { dish in
-            Button("Hotovo, zjedené") { DishActions.archive(dish, context: context) }
+            Button("Hotovo, zjedené") { attempt { try DishActions.archive(dish, context: context) } }
         } message: { dish in
             if dish.portionsLeft > 0 {
                 Text(SlovakText.archiveConfirmMessage(portionsLeft: dish.portionsLeft))
@@ -102,10 +103,15 @@ struct PrehladView: View {
             recalcDish = nil
             archiveCandidate = nil
         }
+        .saveErrorAlert(isPresented: $saveFailed)
     }
 
     private func eat(_ dish: Dish) {
-        DishActions.eat(dish, context: context, router: router)
+        attempt { try DishActions.eat(dish, context: context, router: router) }
+    }
+
+    private func attempt(_ action: () throws -> Void) {
+        do { try action() } catch { saveFailed = true }
     }
 }
 
