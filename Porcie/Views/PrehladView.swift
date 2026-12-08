@@ -13,7 +13,7 @@ struct PrehladView: View {
 
     private var activeDishes: [Dish] {
         dishes
-            .filter { $0.archivedAt == nil }
+            .filter { $0.modelContext != nil && $0.archivedAt == nil }
             .sorted { a, b in
                 let ea = a.eatBy, eb = b.eatBy
                 if ea != eb { return ea < eb }
@@ -25,11 +25,11 @@ struct PrehladView: View {
     var body: some View {
         @Bindable var router = router
         let active = activeDishes
-        let finishedCount = dishes.filter { $0.archivedAt != nil }.count
+        let finishedCount = dishes.filter { $0.modelContext != nil && $0.archivedAt != nil }.count
         List {
             ForEach(active) { dish in
                 Section {
-                    NavigationLink(value: dish) {
+                    NavigationLink(value: Route.dish(dish.uid)) {
                         DishRow(dish: dish, now: router.now) { eat(dish) }
                     }
                     .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -147,7 +147,7 @@ struct DishRow: View {
                 Text(dish.name)
                     .font(.headline)
                     .lineLimit(2)
-                (Text(SKFormat.grams(grams))
+                (Text(SKFormat.portionGrams(grams))
                     .font(.largeTitle.bold())
                     .monospacedDigit()
                  + Text(" / porcia")

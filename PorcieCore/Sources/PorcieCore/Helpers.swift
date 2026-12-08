@@ -74,10 +74,12 @@ public enum ImageSizing {
     }
 }
 
-/// Parses digits typed into a `.numberPad` field (ignores anything else, caps length).
+/// Rejects signed input, then strips grouping and other nondigits and caps the length.
 public enum NumberInput {
     public static func sanitize(_ text: String, maxDigits: Int = 5) -> String {
-        String(text.filter(\.isASCIIDigit).prefix(maxDigits))
+        let signs: Set<Character> = ["+", "-", "−", "＋", "－"]
+        guard !text.contains(where: signs.contains) else { return "" }
+        return String(text.filter(\.isASCIIDigit).prefix(maxDigits))
     }
 
     public static func value(_ text: String) -> Int? {

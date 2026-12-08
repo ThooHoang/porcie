@@ -7,11 +7,12 @@ import PorcieCore
 enum Route: Hashable {
     case dozy
     case zjedene
+    case dish(UUID)
 }
 
 struct UndoBanner: Identifiable {
     let id = UUID()
-    let dish: Dish
+    let dishUID: UUID
     let eventUID: UUID
     let portionsLeft: Int
 
@@ -22,7 +23,7 @@ struct UndoBanner: Identifiable {
 @Observable
 @MainActor
 final class AppRouter {
-    var path = NavigationPath()
+    var path: [Route] = []
     var showAddDish = false
     var banner: UndoBanner?
     /// Increments on every eat, drives `.sensoryFeedback(.success)`.
@@ -33,10 +34,10 @@ final class AppRouter {
 
     private var hideTask: Task<Void, Never>?
 
-    func didEat(dish: Dish, eventUID: UUID, portionsLeft: Int) {
+    func didEat(dishUID: UUID, eventUID: UUID, portionsLeft: Int) {
         eatTick += 1
         withAnimation(.snappy) {
-            banner = UndoBanner(dish: dish, eventUID: eventUID, portionsLeft: portionsLeft)
+            banner = UndoBanner(dishUID: dishUID, eventUID: eventUID, portionsLeft: portionsLeft)
         }
         AccessibilityNotification.Announcement(SlovakText.bannerAnnouncement(portionsLeft: portionsLeft)).post()
         hideTask?.cancel()
@@ -52,13 +53,19 @@ final class AppRouter {
         withAnimation(.snappy) { banner = nil }
     }
 
-    func pop() {
-        if !path.isEmpty { path.removeLast() }
+    func removeDishRoute(_ uid: UUID) {
+        guard let index = path.firstIndex(of: .dish(uid)) else { return }
+        path.removeSubrange(index...)
+    }
+
+    func didDeleteDish(_ uid: UUID) {
+        removeDishRoute(uid)
+        if banner?.dishUID == uid { hideBanner() }
     }
 
     /// NFC tag → "Open App": always land on Prehľad.
     func resetToHome() {
-        path = NavigationPath()
+        path = []
         showAddDish = false
         resetTick += 1
     }

@@ -7,24 +7,26 @@ struct ZjedeneView: View {
     @Environment(\.modelContext) private var context
     @Environment(AppRouter.self) private var router
     @Query private var dishes: [Dish]
-    @State private var deleting: Dish?
+    @State private var deletingUID: UUID?
     @State private var saveFailed = false
 
     private var finished: [Dish] {
         dishes
-            .filter { $0.archivedAt != nil }
+            .filter { $0.modelContext != nil && $0.archivedAt != nil }
             .sorted { ($0.archivedAt ?? .distantPast) > ($1.archivedAt ?? .distantPast) }
     }
 
     var body: some View {
         let list = finished
+        let deletingName = list.first { $0.uid == deletingUID }?.name
         List {
             ForEach(list) { dish in
-                NavigationLink(value: dish) {
+                let uid = dish.uid
+                NavigationLink(value: Route.dish(uid)) {
                     FinishedRow(dish: dish, now: router.now)
                 }
                 .swipeActions(edge: .trailing) {
-                    Button("Vymazať", systemImage: "trash") { deleting = dish }
+                    Button("Vymazať", systemImage: "trash") { deletingUID = uid }
                         .tint(.red)
                 }
             }
@@ -37,19 +39,24 @@ struct ZjedeneView: View {
                                        description: Text("Keď zješ poslednú porciu alebo ťukneš Hotovo, jedlo sa presunie sem."))
             }
         }
-        .confirmationDialog(deleting.map { SlovakText.deleteDishMessage(name: $0.name) } ?? "",
-                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+        .confirmationDialog(deletingName.map { SlovakText.deleteDishMessage(name: $0) } ?? "",
+                            isPresented: Binding(get: { deletingUID != nil && deletingName != nil },
+                                                 set: { if !$0 { deletingUID = nil } }),
                             titleVisibility: .visible,
-                            presenting: deleting) { dish in
-            Button("Vymazať", role: .destructive) { delete(dish) }
+                            presenting: deletingUID) { uid in
+            Button("Vymazať", role: .destructive) { delete(uid) }
         }
-        .onChange(of: router.resetTick) { _, _ in deleting = nil }
+        .onChange(of: router.resetTick) { _, _ in deletingUID = nil }
         .saveErrorAlert(isPresented: $saveFailed)
     }
 
-    private func delete(_ dish: Dish) {
-        if router.banner?.dish.uid == dish.uid { router.hideBanner() }
-        do { try DishActions.delete(dish, context: context) } catch { saveFailed = true }
+    private func delete(_ uid: UUID) {
+        do {
+            try DishActions.delete(uid, context: context)
+            router.didDeleteDish(uid)
+        } catch {
+            saveFailed = true
+        }
     }
 }
 

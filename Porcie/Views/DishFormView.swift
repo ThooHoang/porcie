@@ -316,7 +316,7 @@ struct DishFormView: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(resultGrams.map(SKFormat.grams) ?? "–\u{00A0}g")
+                    Text(resultGrams.map(SKFormat.portionGrams) ?? "–\u{00A0}g")
                         .font(.largeTitle.bold())
                         .monospacedDigit()
                         .foregroundStyle(resultGrams == nil ? Color.porcieSecondaryText : Color.accentColor)

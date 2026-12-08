@@ -4,23 +4,29 @@ import PorcieCore
 
 /// Screen 6: one dish.
 struct DetailView: View {
-    let dish: Dish
+    let dishUID: UUID
+    @Query private var matchingDishes: [Dish]
     @Environment(\.modelContext) private var context
     @Environment(AppRouter.self) private var router
     @State private var showRecalc = false
     @State private var showEdit = false
     @State private var confirmArchive = false
     @State private var confirmDelete = false
-    @State private var isLeaving = false
     @State private var saveFailed = false
     @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 64
 
+    init(dishUID: UUID) {
+        self.dishUID = dishUID
+        _matchingDishes = Query(filter: #Predicate<Dish> { $0.uid == dishUID })
+    }
+
     var body: some View {
         Group {
-            if isLeaving || dish.modelContext == nil {
-                Color.clear
+            if router.path.contains(.dish(dishUID)),
+               let dish = matchingDishes.first, dish.modelContext != nil {
+                content(dish)
             } else {
-                content
+                Color.clear
             }
         }
         .onChange(of: router.resetTick) { _, _ in
@@ -34,9 +40,9 @@ struct DetailView: View {
         do { try action() } catch { saveFailed = true }
     }
 
-    private var content: some View {
+    private func content(_ dish: Dish) -> some View {
         List {
-            Section { hero }
+            Section { hero(dish) }
                 .listRowInsets(EdgeInsets(top: 16, leading: 20, bottom: 16, trailing: 20))
 
             if let archivedAt = dish.archivedAt {
@@ -52,7 +58,7 @@ struct DetailView: View {
                 Section {
                     Button("Prepočítať podľa váhy", systemImage: "scalemass") { showRecalc = true }
                     Button("Hotovo, zjedené", systemImage: "checkmark.circle") {
-                        if dish.portionsLeft > 0 { confirmArchive = true } else { archive() }
+                        if dish.portionsLeft > 0 { confirmArchive = true } else { archive(dish) }
                     }
                 }
             }
@@ -87,7 +93,7 @@ struct DetailView: View {
             }
         }
         .confirmationDialog("Presunúť do hotových?", isPresented: $confirmArchive, titleVisibility: .visible) {
-            Button("Hotovo, zjedené") { archive() }
+            Button("Hotovo, zjedené") { archive(dish) }
         } message: {
             Text(SlovakText.archiveConfirmMessage(portionsLeft: dish.portionsLeft))
         }
@@ -103,11 +109,11 @@ struct DetailView: View {
         }
         .onChange(of: dish.archivedAt) { oldValue, newValue in
             // Last portion eaten, edited down to zero, or "Hotovo": back to Prehľad (undo stays available).
-            if oldValue == nil && newValue != nil { router.pop() }
+            if oldValue == nil && newValue != nil { router.removeDishRoute(dishUID) }
         }
     }
 
-    private var hero: some View {
+    private func hero(_ dish: Dish) -> some View {
         let cal = Calendar.current
         let daysLeft = dish.daysLeft(now: router.now, calendar: cal)
         let urgency = Freshness.urgency(daysLeft: daysLeft)
@@ -120,7 +126,7 @@ struct DetailView: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Color.porcieSecondaryText)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(SKFormat.number(grams))
+                    Text(SKFormat.portionNumber(grams))
                         .font(.system(size: heroSize, weight: .bold))
                         .monospacedDigit()
                         .contentTransition(.numericText(value: Double(grams)))
@@ -129,7 +135,7 @@ struct DetailView: View {
                         .font(.title.bold())
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(SlovakText.gramsSpoken(grams))
+                .accessibilityLabel(SlovakText.portionGramsSpoken(grams))
             }
 
             Grid(alignment: .topLeading, horizontalSpacing: 24, verticalSpacing: 2) {
@@ -175,21 +181,14 @@ struct DetailView: View {
         }
     }
 
-    private func archive() {
+    private func archive(_ dish: Dish) {
         attempt { try DishActions.archive(dish, context: context) }
     }
 
     private func deleteDish() {
-        // Leave the screen first, then delete (SwiftData on iOS 17 crashes when a deleted
-        // model is still rendered).
-        isLeaving = true
-        if router.banner?.dish.uid == dish.uid { router.hideBanner() }
-        router.pop()
-        let target = dish
-        let ctx = context
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(450))
-            try? DishActions.delete(target, context: ctx)
+        attempt {
+            try DishActions.delete(dishUID, context: context)
+            router.didDeleteDish(dishUID)
         }
     }
 }
@@ -237,7 +236,7 @@ struct HistoryRow: View {
         switch event.kind {
         case .ate:
             return Parts(symbol: "fork.knife", color: .accentColor, title: "Zjedená porcia", subtitle: stamp,
-                         trailing: event.grams.map(SKFormat.grams) ?? "")
+                         trailing: event.grams.map(SKFormat.portionGrams) ?? "")
         case .recalculated:
             let change = (event.oldGrams != nil && event.grams != nil)
                 ? SlovakText.recalcChange(old: event.oldGrams!, new: event.grams!) : ""
@@ -318,14 +317,14 @@ struct PrepocitatView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text(newGrams.map(SKFormat.grams) ?? "–\u{00A0}g")
+                            Text(newGrams.map(SKFormat.portionGrams) ?? "–\u{00A0}g")
                                 .font(.largeTitle.bold())
                                 .monospacedDigit()
                                 .foregroundStyle(newGrams == nil ? Color.porcieSecondaryText : Color.accentColor)
                                 .contentTransition(.numericText())
                             Text("/ porcia").foregroundStyle(Color.porcieSecondaryText)
                             Spacer()
-                            Text("predtým \(SKFormat.grams(dish.gramsPerPortion))")
+                            Text("predtým \(SKFormat.portionGrams(dish.gramsPerPortion))")
                                 .font(.subheadline)
                                 .foregroundStyle(Color.porcieSecondaryText)
                         }

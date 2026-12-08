@@ -72,13 +72,12 @@ enum DishActions {
         event.recalcSequence = outcome.recalcSequence
         if outcome.archived { _ = log(.archived, on: dish, at: now, context: context) }
         try commit(context)
-        router.didEat(dish: dish, eventUID: event.uid, portionsLeft: outcome.portionsLeft)
+        router.didEat(dishUID: dish.uid, eventUID: event.uid, portionsLeft: outcome.portionsLeft)
     }
 
     /// Undo banner "Späť".
     static func undo(_ banner: UndoBanner, context: ModelContext) throws {
-        let dish = banner.dish
-        guard dish.modelContext != nil,
+        guard let dish = try findDish(banner.dishUID, context: context),
               let event = dish.events.first(where: { $0.uid == banner.eventUID }) else { return }
         try undoEat(event, of: dish, context: context)
     }
@@ -124,7 +123,14 @@ enum DishActions {
         try commit(context)
     }
 
-    static func delete(_ dish: Dish, context: ModelContext) throws {
+    private static func findDish(_ uid: UUID, context: ModelContext) throws -> Dish? {
+        var descriptor = FetchDescriptor<Dish>(predicate: #Predicate { $0.uid == uid })
+        descriptor.fetchLimit = 1
+        return try context.fetch(descriptor).first
+    }
+
+    static func delete(_ uid: UUID, context: ModelContext) throws {
+        guard let dish = try findDish(uid, context: context) else { return }
         context.delete(dish)
         try commit(context)
     }
@@ -147,8 +153,10 @@ enum DishActions {
         try commit(context)
     }
 
-    static func deleteContainer(_ c: FoodContainer, context: ModelContext) throws {
-        guard !c.isInUse else { return }
+    static func deleteContainer(_ uid: UUID, context: ModelContext) throws {
+        var descriptor = FetchDescriptor<FoodContainer>(predicate: #Predicate { $0.uid == uid })
+        descriptor.fetchLimit = 1
+        guard let c = try context.fetch(descriptor).first, !c.isInUse else { return }
         context.delete(c)
         try commit(context)
     }

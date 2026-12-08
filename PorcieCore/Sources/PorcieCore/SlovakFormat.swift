@@ -47,6 +47,15 @@ public enum SKFormat {
         number(n) + nbsp + "g"
     }
 
+    /// Use only for positive portion weights already rounded to whole grams.
+    public static func portionNumber(_ roundedGrams: Int) -> String {
+        roundedGrams == 0 ? "<1" : number(roundedGrams)
+    }
+
+    public static func portionGrams(_ roundedGrams: Int) -> String {
+        portionNumber(roundedGrams) + nbsp + "g"
+    }
+
     /// `18. 12.` (day and month, no year).
     public static func shortDate(_ date: Date, calendar: Calendar) -> String {
         let c = calendar.dateComponents([.day, .month], from: date)

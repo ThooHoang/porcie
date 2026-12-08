@@ -1,6 +1,8 @@
 import SwiftUI
 import SwiftData
 import PhotosUI
+import ImageIO
+import UniformTypeIdentifiers
 import UIKit
 import PorcieCore
 
@@ -11,20 +13,22 @@ struct DozyView: View {
     @Query(sort: \FoodContainer.createdAt) private var containers: [FoodContainer]
     @State private var showNew = false
     @State private var editing: FoodContainer?
-    @State private var deleting: FoodContainer?
+    @State private var deletingUID: UUID?
     @State private var saveFailed = false
 
     var body: some View {
+        let liveContainers = containers.filter { $0.modelContext != nil }
+        let deletingName = liveContainers.first { $0.uid == deletingUID }?.name
         ScrollView {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
-                ForEach(containers) { c in
+                ForEach(liveContainers) { c in
                     card(c)
                 }
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
 
-            if !containers.isEmpty {
+            if !liveContainers.isEmpty {
                 Text("Váha prázdnej dózy sa pri pridaní jedla odpočíta. Podrž dózu pre úpravu alebo vymazanie.")
                     .font(.footnote)
                     .foregroundStyle(Color.porcieSecondaryText)
@@ -44,7 +48,7 @@ struct DozyView: View {
             }
         }
         .overlay {
-            if containers.isEmpty {
+            if liveContainers.isEmpty {
                 ContentUnavailableView("Žiadne dózy", systemImage: "takeoutbag.and.cup.and.straw",
                                        description: Text("Odfoť a odváž svoje dózy, aby si ich pri varení len ťukol."))
             }
@@ -55,23 +59,25 @@ struct DozyView: View {
         .sheet(item: $editing) { c in
             ContainerFormView(mode: .edit(c))
         }
-        .confirmationDialog(deleting.map { "Vymazať „\($0.name)“?" } ?? "",
-                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+        .confirmationDialog(deletingName.map { "Vymazať „\($0)“?" } ?? "",
+                            isPresented: Binding(get: { deletingUID != nil && deletingName != nil },
+                                                 set: { if !$0 { deletingUID = nil } }),
                             titleVisibility: .visible,
-                            presenting: deleting) { c in
+                            presenting: deletingUID) { uid in
             Button("Vymazať", role: .destructive) {
-                do { try DishActions.deleteContainer(c, context: context) } catch { saveFailed = true }
+                do { try DishActions.deleteContainer(uid, context: context) } catch { saveFailed = true }
             }
         }
         .onChange(of: router.resetTick) { _, _ in
             showNew = false
             editing = nil
-            deleting = nil
+            deletingUID = nil
         }
         .saveErrorAlert(isPresented: $saveFailed)
     }
 
     private func card(_ c: FoodContainer) -> some View {
+        let uid = c.uid
         let active = c.activeDish
         return VStack(alignment: .leading, spacing: 0) {
             Color.clear
@@ -101,7 +107,7 @@ struct DozyView: View {
         .contextMenu {
             Button("Upraviť", systemImage: "pencil") { editing = c }
             Section {
-                Button("Vymazať", systemImage: "trash", role: .destructive) { deleting = c }
+                Button("Vymazať", systemImage: "trash", role: .destructive) { deletingUID = uid }
                     .disabled(active != nil)
                 if active != nil {
                     Text("Dóza sa práve používa.")
@@ -122,6 +128,11 @@ struct ContainerFormView: View {
 
     private enum Focus: Hashable { case name, tare }
 
+    private struct PhotoImport {
+        let id = UUID()
+        let item: PhotosPickerItem
+    }
+
     let mode: Mode
     var onCreated: ((FoodContainer) -> Void)?
 
@@ -131,6 +142,8 @@ struct ContainerFormView: View {
     @State private var tareText: String
     @State private var photo: Data?
     @State private var pickerItem: PhotosPickerItem?
+    @State private var photoImport: PhotoImport?
+    @State private var photoImportFailed = false
     @State private var showCamera = false
     @State private var showDiscard = false
     @State private var touched: Set<Focus> = []
@@ -167,7 +180,16 @@ struct ContainerFormView: View {
     private var nameError: ContainerValidation.Failure? { ContainerValidation.nameError(name) }
     private var tareError: ContainerValidation.Failure? { ContainerValidation.tareError(tare) }
     private var isValid: Bool { nameError == nil && tareError == nil }
+    private var photoSelection: Binding<PhotosPickerItem?> {
+        Binding(get: { pickerItem }, set: { item in
+            pickerItem = item
+            photoImport = item.map { PhotoImport(item: $0) }
+            photoImportFailed = false
+        })
+    }
+
     private var isDirty: Bool {
+        if photoImport != nil { return true }
         if name != initialName || tareText != initialTare { return true }
         if case .edit(let c) = mode { return photo != c.photo }
         return photo != nil
@@ -188,7 +210,7 @@ struct ContainerFormView: View {
                                     .buttonStyle(.bordered)
                                     .buttonBorderShape(.capsule)
                             }
-                            PhotosPicker(selection: $pickerItem, matching: .images) {
+                            PhotosPicker(selection: photoSelection, matching: .images) {
                                 Label("Z fotiek", systemImage: "photo.on.rectangle")
                             }
                             .buttonStyle(.bordered)
@@ -198,7 +220,13 @@ struct ContainerFormView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
                 } footer: {
-                    Text("Odfoť dózu zhora, nech ju spoznáš aj v chladničke.")
+                    if photoImport != nil {
+                        ProgressView("Načítava sa fotka…")
+                    } else if photoImportFailed {
+                        ErrorText(message: "Fotku sa nepodarilo načítať. Vyber ju znova alebo skús inú.")
+                    } else {
+                        Text("Odfoť dózu zhora, nech ju spoznáš aj v chladničke.")
+                    }
                 }
 
                 Section {
@@ -235,7 +263,7 @@ struct ContainerFormView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Uložiť", systemImage: "checkmark") { save() }
-                        .disabled(!isValid)
+                        .disabled(!isValid || photoImport != nil)
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -249,18 +277,16 @@ struct ContainerFormView: View {
             .onChange(of: focus) { old, _ in
                 if let old { touched.insert(old) }
             }
-            .onChange(of: pickerItem) { _, item in
-                guard let item else { return }
-                Task {
-                    if let data = try? await item.loadTransferable(type: Data.self),
-                       let small = ImageDownscaler.jpeg(from: data) {
-                        photo = small
-                    }
-                }
+            .task(id: photoImport?.id) { [request = photoImport] in
+                guard let request else { return }
+                await importPhoto(request)
             }
             .fullScreenCover(isPresented: $showCamera) {
                 CameraPicker { image in
-                    if let small = ImageDownscaler.jpeg(from: image) { photo = small }
+                    if let small = ImageDownscaler.jpeg(from: image) {
+                        photoSelection.wrappedValue = nil
+                        photo = small
+                    }
                 }
                 .ignoresSafeArea()
             }
@@ -274,8 +300,21 @@ struct ContainerFormView: View {
         .interactiveDismissDisabled(isDirty)
     }
 
+    @MainActor
+    private func importPhoto(_ request: PhotoImport) async {
+        let data = try? await request.item.loadTransferable(type: Data.self)
+        guard !Task.isCancelled, photoImport?.id == request.id else { return }
+        if let data, let small = ImageDownscaler.jpeg(from: data) {
+            photo = small
+        } else {
+            photoImportFailed = true
+        }
+        pickerItem = nil // Allow retrying the same asset.
+        photoImport = nil
+    }
+
     private func save() {
-        guard isValid, let tare else { return }
+        guard photoImport == nil, isValid, let tare else { return }
         let cleanName = DishValidation.trimmed(name)
         do {
             switch mode {
@@ -296,8 +335,21 @@ struct ContainerFormView: View {
 /// Downscale to max 1024 px and re-encode as JPEG (keeps the store small).
 enum ImageDownscaler {
     static func jpeg(from data: Data, maxSide: Int = 1024) -> Data? {
-        guard let image = UIImage(data: data) else { return nil }
-        return jpeg(from: image, maxSide: maxSide)
+        let thumbnailOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxSide,
+        ]
+        guard maxSide > 0,
+              let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions as CFDictionary)
+        else { return nil }
+
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, thumbnail, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? output as Data : nil
     }
 
     static func jpeg(from image: UIImage, maxSide: Int = 1024) -> Data? {

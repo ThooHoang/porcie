@@ -36,6 +36,12 @@ final class PortionMathTests: XCTestCase {
         XCTAssertEqual(PortionMath.formula(grossGrams: 1340, tareGrams: 420, portions: 4),
                        "(1\(nb)340\(nb)g − 420\(nb)g dóza) ÷ 4 = 230\(nb)g / porcia")
     }
+
+    func testFormulaShowsLessThanOneGramForPositivePortionThatRoundsToZero() {
+        XCTAssertEqual(PortionMath.formula(grossGrams: 421, tareGrams: 420, portions: 3),
+                       "(421\(T.nb)g − 420\(T.nb)g dóza) ÷ 3 = <1\(T.nb)g / porcia")
+        XCTAssertEqual(PortionMath.gramsPerPortion(grossGrams: 421, tareGrams: 420, portions: 3), 0)
+    }
 }
 
 final class FormatTests: XCTestCase {
@@ -53,6 +59,14 @@ final class FormatTests: XCTestCase {
 
     func testGrams() {
         XCTAssertEqual(SKFormat.grams(230), "230\u{00A0}g")
+        XCTAssertEqual(SKFormat.grams(0), "0\(T.nb)g")
+    }
+
+    func testPortionGrams() {
+        XCTAssertEqual(SKFormat.portionGrams(0), "<1\(T.nb)g")
+        XCTAssertEqual(SKFormat.portionGrams(1), "1\(T.nb)g")
+        XCTAssertEqual(SKFormat.portionGrams(1340), "1\(T.nb)340\(T.nb)g")
+        XCTAssertEqual(SlovakText.portionGramsSpoken(0), "menej ako 1 gram")
     }
 
     func testDatesAndTimes() {
@@ -79,6 +93,15 @@ final class FormatTests: XCTestCase {
         XCTAssertEqual(NumberInput.value("12a3"), 123)
         XCTAssertEqual(NumberInput.sanitize("1234567"), "12345")
         XCTAssertEqual(NumberInput.value("0"), 0)
+        XCTAssertEqual(NumberInput.value("1\u{00A0}340"), 1340)
+        XCTAssertEqual(NumberInput.value("1\u{202F}340"), 1340)
+    }
+
+    func testSignedInputIsRejectedByParserAndSanitizer() {
+        for signed in ["-420", "+420", " −1 340 ", "12-34", "＋420", "－420"] {
+            XCTAssertNil(NumberInput.value(signed), signed)
+            XCTAssertEqual(NumberInput.sanitize(signed), "", signed)
+        }
     }
 
     func testImageSizing() {

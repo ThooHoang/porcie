@@ -27,6 +27,10 @@ public enum SlovakText {
         SlovakPlural.pick(n, one: "1 gram", few: "\(n) gramy", other: "\(n) gramov")
     }
 
+    public static func portionGramsSpoken(_ roundedGrams: Int) -> String {
+        roundedGrams == 0 ? "menej ako 1 gram" : gramsSpoken(roundedGrams)
+    }
+
     /// Stepper label: `Vydrží 1 deň` · `Vydrží 2 dni` · `Vydrží 5 dní`
     public static func shelfLifeLabel(_ days: Int) -> String {
         "Vydrží " + daysCount(days)
@@ -115,14 +119,14 @@ public enum SlovakText {
 
     /// Edit form footer when a recalculation exists.
     public static func editRecalcNote(grams: Int) -> String {
-        "Porcia sa riadi posledným prepočtom (\(SKFormat.grams(grams))). Zmena váhy ani porcií ju neprepíše, na to použi Prepočítať."
+        "Porcia sa riadi posledným prepočtom (\(SKFormat.portionGrams(grams))). Zmena váhy ani porcií ju neprepíše, na to použi Prepočítať."
     }
 
     // MARK: Accessibility
 
     /// `Kuracie prsia, 180 gramov na porciu, ostávajú 2 porcie, zjesť dnes`
     public static func dishAccessibilityLabel(name: String, grams: Int, portionsLeft: Int, eatByText: String) -> String {
-        "\(name), \(gramsSpoken(grams)) na porciu, \(portionsLeftPhrase(portionsLeft)), \(eatByText)"
+        "\(name), \(portionGramsSpoken(grams)) na porciu, \(portionsLeftPhrase(portionsLeft)), \(eatByText)"
     }
 
     // MARK: History
@@ -162,7 +166,7 @@ public enum SlovakText {
 
     /// `230 → 220 g`
     public static func recalcChange(old: Int, new: Int) -> String {
-        "\(SKFormat.number(old)) → \(SKFormat.grams(new))"
+        "\(SKFormat.portionNumber(old)) → \(SKFormat.portionGrams(new))"
     }
 
     /// `1 340 g s dózou`

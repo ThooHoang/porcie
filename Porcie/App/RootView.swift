@@ -14,19 +14,18 @@ struct RootView: View {
     var body: some View {
         NavigationStack(path: $router.path) {
             PrehladView()
-                .navigationDestination(for: Dish.self) { dish in
-                    DetailView(dish: dish)
-                }
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .dozy: DozyView()
                     case .zjedene: ZjedeneView()
+                    case .dish(let uid): DetailView(dishUID: uid)
                     }
                 }
         }
         .safeAreaInset(edge: .bottom) {
             if let banner = router.banner {
                 UndoBannerView(text: banner.text) {
+                    guard router.banner?.id == banner.id else { return }
                     do {
                         try DishActions.undo(banner, context: context)
                         router.hideBanner()

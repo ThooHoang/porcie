@@ -26,6 +26,6 @@ public enum PortionMath {
         guard let g = gramsPerPortion(grossGrams: grossGrams, tareGrams: tareGrams, portions: portions) else {
             return nil
         }
-        return "(\(SKFormat.grams(grossGrams)) − \(SKFormat.grams(tareGrams)) dóza) ÷ \(portions) = \(SKFormat.grams(g)) / porcia"
+        return "(\(SKFormat.grams(grossGrams)) − \(SKFormat.grams(tareGrams)) dóza) ÷ \(portions) = \(SKFormat.portionGrams(g)) / porcia"
     }
 }
