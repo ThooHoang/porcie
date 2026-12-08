@@ -1,0 +1,79 @@
+name: Release
+
+# Runs only when a tag like v1.0.0 is pushed. Builds the unsigned IPA, attaches it to a
+# GitHub Release and adds the version to apps.json on main (the SideStore source).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  XCODE_VERSION: "26.6"
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read version from tag
+        id: v
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "Tag must look like v1.2.3, got $GITHUB_REF_NAME" >&2; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Select Xcode ${{ env.XCODE_VERSION }}
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Unit tests – PorcieCore
+        run: swift test --package-path PorcieCore
+
+      - name: Build unsigned Porcie.ipa
+        run: scripts/build_ipa.sh "${{ steps.v.outputs.version }}" "${{ steps.v.outputs.build }}"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" Porcie.ipa \
+            --title "Porcie ${{ steps.v.outputs.version }}" \
+            --notes "Unsigned IPA for SideStore. Add the source https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/apps.json in SideStore, or install Porcie.ipa directly." \
+            --verify-tag
+
+      - name: Add version to apps.json on main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+          python3 -I scripts/source_tool.py update apps.json --ipa Porcie.ipa \
+            --version "${{ steps.v.outputs.version }}" --build "${{ steps.v.outputs.build }}" \
+            --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/Porcie.ipa" \
+            --date "$(date -u +%Y-%m-%d)" \
+            --notes "Porcie ${{ steps.v.outputs.version }}"
+          python3 -I scripts/source_tool.py validate apps.json --require-version
+          git add apps.json
+          git commit -m "apps.json: Porcie ${{ steps.v.outputs.version }} (${{ steps.v.outputs.build }})"
+          git push origin main

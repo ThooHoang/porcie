@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash   # bash -eo pipefail, so `| xcbeautify` keeps failures
+
+env:
+  # Newest stable Xcode on the macos-26 image (runner-images macos-26-arm64 README, Nov 2026).
+  XCODE_VERSION: "26.6"
+
+jobs:
+  test-and-build:
+    name: Test, build, unsigned IPA
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode ${{ env.XCODE_VERSION }}
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen
+        run: |
+          brew install xcodegen
+          xcodegen --version
+
+      - name: Validate SideStore source (apps.json)
+        run: python3 -I scripts/source_tool.py validate apps.json
+
+      - name: Unit tests – PorcieCore on macOS (swift test)
+        run: swift test --package-path PorcieCore 2>&1 | tee swift-test.log
+
+      - name: Unit tests – PorcieCore on iOS simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -I scripts/pick_simulator.py)
+          cd PorcieCore
+          SCHEME=$(xcodebuild -list -json | python3 -I -c 'import json,sys; s=json.load(sys.stdin)["workspace"]["schemes"]; print("PorcieCore-Package" if "PorcieCore-Package" in s else "PorcieCore")')
+          echo "scheme=$SCHEME udid=$UDID"
+          xcodebuild test -scheme "$SCHEME" -destination "platform=iOS Simulator,id=$UDID" \
+            -resultBundlePath ../build/PorcieCoreTests.xcresult 2>&1 | tee ../simulator-test.log | xcbeautify
+
+      - name: Build app for iOS simulator
+        run: |
+          xcodegen generate
+          xcodebuild build -project Porcie.xcodeproj -scheme Porcie -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO | xcbeautify
+
+      - name: Archive unsigned device build → Porcie.ipa
+        run: scripts/build_ipa.sh
+
+      - name: Check IPA against the source format (dry run, nothing published)
+        run: |
+          python3 -I scripts/source_tool.py update apps.json --ipa Porcie.ipa --version 1.0.0 --build 1 \
+            --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/v1.0.0/Porcie.ipa" \
+            --notes "CI dry run" --out build/apps.dry-run.json
+          python3 -I scripts/source_tool.py validate build/apps.dry-run.json --require-version
+
+      - name: Upload Porcie.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: Porcie-ipa-${{ github.sha }}
+          path: Porcie.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs-${{ github.sha }}
+          path: |
+            swift-test.log
+            simulator-test.log
+          if-no-files-found: ignore
+          retention-days: 14
