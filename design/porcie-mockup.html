@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Porcie · v1 mockup (iOS 26, SwiftUI)</title>
+<style>
+/* ---------- Tokens = iOS system colors (only accessible variants where AA needs it) ---------- */
+.phone{
+  --bg:#F2F2F7;           /* systemGroupedBackground */
+  --cell:#FFFFFF;         /* secondarySystemGroupedBackground */
+  --label:#000000;        /* label */
+  --label2:#6C6C70;       /* asset "SecondaryText" – AA 5.1:1 (system .secondary is only 3.4:1) */
+  --label3:#8A8A8E;       /* placeholder only (non-essential) */
+  --sep:rgba(60,60,67,.29);
+  --fill:rgba(120,120,128,.12);
+  --accent:#1E7B34;       /* AccentColor light, 5.3:1 on white */
+  --onaccent:#FFFFFF;
+  --orange:#C05600;       /* asset "Today" light, 4.6:1 on white */
+  --red:#D70015;          /* "Expired" = systemRed accessible, 5.6:1 */
+  --glass:rgba(255,255,255,.72);
+  --glass-b:rgba(0,0,0,.06);
+  --scrim:rgba(0,0,0,.28);
+  --sheet:#F2F2F7;
+}
+.phone.dark{
+  --bg:#000000; --cell:#1C1C1E; --label:#FFFFFF; --label2:#AEAEB2; --label3:#8E8E93;
+  --sep:rgba(84,84,88,.6); --fill:rgba(118,118,128,.24);
+  --accent:#30D158; --onaccent:#000000; --orange:#FF9F0A; --red:#FF453A;
+  --glass:rgba(44,44,46,.72); --glass-b:rgba(255,255,255,.08); --scrim:rgba(0,0,0,.5); --sheet:#1C1C1E;
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:#E5E5EA}
+body{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro","Helvetica Neue","Liberation Sans",Arial,sans-serif;
+  color:#1d1d1f;padding:48px 56px 80px;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+.page-h{max-width:1400px;margin:0 auto 36px}
+.page-h h1{font-size:34px;letter-spacing:-.02em;line-height:1.1}
+.page-h p{font-size:16px;line-height:1.5;color:#3a3a3c;max-width:900px;margin-top:10px}
+.legend{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px;font-size:14px;color:#3a3a3c}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:50%}
+.row-h{max-width:1400px;margin:44px auto 18px;font-size:20px;font-weight:700;letter-spacing:-.01em;border-top:1px solid #c7c7cc;padding-top:22px}
+.grid{display:grid;grid-template-columns:repeat(3,433px);gap:40px 50px;max-width:1400px;margin:0 auto;justify-content:start}
+.shot{width:433px}
+.cap{font-size:15px;margin:0 0 12px 4px;line-height:1.35}
+.cap b{display:block;font-size:17px}
+.cap span{color:#48484a}
+.note{font-size:14px;line-height:1.5;color:#3a3a3c;margin:14px 4px 0}
+.note b{color:#1d1d1f}
+.shot:target .phone{outline:4px solid #1E7B34;outline-offset:14px}
+
+/* ---------- Device ---------- */
+.phone{position:relative;width:393px;height:852px;border-radius:56px;overflow:hidden;background:var(--bg);
+  color:var(--label);margin-left:20px;box-shadow:0 0 0 11px #1c1c1e,0 0 0 12px #3a3a3c,0 30px 60px rgba(0,0,0,.25);
+  font-size:17px;line-height:22px;letter-spacing:-.41px}
+.status{position:absolute;top:0;left:0;right:0;height:54px;display:flex;align-items:center;justify-content:space-between;
+  padding:6px 34px 0 52px;font-size:17px;font-weight:600;z-index:30;color:var(--label)}
+.island{position:absolute;left:50%;top:11px;width:124px;height:36px;border-radius:20px;background:#000;transform:translateX(-50%)}
+.sicons{display:flex;gap:6px;align-items:center}
+.sicons svg{fill:currentColor}
+.homeind{position:absolute;bottom:8px;left:50%;width:139px;height:5px;border-radius:3px;background:var(--label);transform:translateX(-50%);z-index:40;opacity:.9}
+
+/* nav bar (iOS 26: floating glass buttons, no bar background) */
+.nav{position:absolute;top:54px;left:0;right:0;height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;z-index:20}
+.nav .ttl{position:absolute;left:70px;right:70px;text-align:center;font-weight:600;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gb{height:44px;min-width:44px;border-radius:22px;background:var(--glass);backdrop-filter:blur(20px) saturate(180%);
+  box-shadow:0 0 0 .5px var(--glass-b),0 2px 10px rgba(0,0,0,.08);display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  color:var(--label);font-size:17px;font-weight:500;padding:0 14px}
+.gb.ic{padding:0;width:44px}
+.gb.pro{background:var(--accent);color:var(--onaccent)}
+.gb.dis{color:var(--label3)}
+.gb svg{width:22px;height:22px}
+.grp{display:flex;gap:10px}
+
+.scroll{position:absolute;inset:0;overflow:hidden;padding-top:106px}
+.lt{font-size:34px;line-height:41px;font-weight:700;letter-spacing:.37px;padding:0 20px 12px}
+
+/* inset grouped list */
+.sec{margin:0 16px 22px}
+.sh{font-size:13px;line-height:18px;color:var(--label2);text-transform:uppercase;padding:0 20px 7px;letter-spacing:-.08px}
+.sf{font-size:13px;line-height:18px;color:var(--label2);padding:7px 20px 0;letter-spacing:-.08px}
+.sf.err{color:var(--red)}
+.cell{background:var(--cell);border-radius:26px;overflow:hidden}
+.r{position:relative;display:flex;align-items:center;min-height:52px;padding:11px 20px;gap:12px}
+.r + .r::before{content:"";position:absolute;top:0;left:20px;right:0;height:.5px;background:var(--sep)}
+.r.ind + .r::before{left:20px}
+.r .k{flex:1}
+.r .v{color:var(--label2)}
+.r .chev{width:14px;height:14px;color:var(--label3);flex:none}
+.act{color:var(--accent);font-weight:600;justify-content:flex-start}
+.act svg{width:22px;height:22px}
+.ph{flex:none;border-radius:12px;overflow:hidden;background:#ccc}
+.ph svg{display:block;width:100%;height:100%}
+
+/* dish row (home) */
+.dish{align-items:flex-start;padding:14px 16px 14px 14px;gap:14px}
+.dish .ph{width:64px;height:64px}
+.dish .m{flex:1;min-width:0}
+.dname{font-size:17px;font-weight:600;line-height:22px}
+.grams{display:flex;align-items:baseline;gap:6px;margin-top:2px}
+.gnum{font-size:34px;line-height:40px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.gunit{font-size:17px;color:var(--label2);font-weight:500}
+.meta{font-size:15px;line-height:20px;margin-top:2px;display:flex;flex-wrap:wrap;column-gap:6px;color:var(--label)}
+.meta .sep{color:var(--label2)}
+.fr{display:inline-flex;align-items:center;gap:4px}
+.fr svg{width:16px;height:16px}
+.fr.today{color:var(--orange);font-weight:600}
+.fr.exp{color:var(--red);font-weight:600}
+.dish .chev{margin-top:26px}
+
+/* swipe reveal */
+.swipewrap{position:relative;background:var(--accent)}
+.swipewrap .under{position:absolute;left:0;top:0;bottom:0;width:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--onaccent);font-size:13px;font-weight:600}
+.swipewrap .under svg{width:24px;height:24px}
+.swipewrap .r{background:var(--cell);transform:translateX(104px)}
+
+/* empty state */
+.empty{position:absolute;left:0;right:0;top:300px;padding:0 44px;text-align:center}
+.empty svg.big{width:56px;height:56px;color:var(--label2);margin-bottom:14px}
+.empty h2{font-size:22px;line-height:28px;font-weight:700}
+.empty p{font-size:17px;line-height:22px;color:var(--label2);margin-top:8px}
+.btnp{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:50px;padding:0 24px;border-radius:25px;background:var(--accent);color:var(--onaccent);font-weight:600;font-size:17px}
+.btnp svg{width:20px;height:20px}
+.empty .btnp{margin-top:22px}
+
+/* sheet */
+.behind{position:absolute;inset:0;background:#000}
+.behind .card{position:absolute;left:12px;right:12px;top:50px;bottom:0;border-radius:24px 24px 0 0;background:var(--bg);opacity:.55;overflow:hidden}
+.behind .card .lt{padding-top:64px}
+.sheet{position:absolute;left:0;right:0;top:62px;bottom:0;background:var(--sheet);border-radius:38px 38px 0 0;overflow:hidden;z-index:10}
+.sheet.medium{left:8px;right:8px;bottom:8px;top:auto;height:520px;border-radius:44px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.sheet .nav{top:0;height:66px;padding-top:12px;background:linear-gradient(var(--sheet) 70%,rgba(0,0,0,0))}
+.dark .sheet .nav{background:linear-gradient(#1C1C1E 70%,rgba(28,28,30,0))}
+.sheet.medium .nav{background:none}
+.sheet .scroll{padding-top:72px}
+.dark .sheet{background:#1C1C1E}
+.dark .sheet .cell{background:#2C2C2E}
+.scrim{position:absolute;inset:0;background:var(--scrim);z-index:5}
+
+/* form controls */
+.tf{flex:1;color:var(--label)}
+.tf.ph-t{color:var(--label3)}
+.num{font-variant-numeric:tabular-nums}
+.unit{color:var(--label2)}
+.caret{display:inline-block;width:2px;height:22px;background:var(--accent);vertical-align:-5px;margin-left:1px}
+.chips{display:flex;gap:8px;padding:12px 16px;overflow:hidden;white-space:nowrap}
+.chip{flex:none;height:34px;padding:0 14px;border-radius:17px;background:var(--fill);display:inline-flex;align-items:center;font-size:15px;font-weight:500;color:var(--label)}
+.chip.on{background:var(--accent);color:var(--onaccent)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 10px;padding:14px 12px 14px}
+.tile{position:relative;font-size:13px;line-height:16px}
+.tile .ph{width:100%;height:74px;border-radius:14px;box-shadow:0 0 0 1px var(--sep)}
+.tile .tn{margin-top:6px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .tw{color:var(--label2);font-variant-numeric:tabular-nums}
+.tile.on .ph{box-shadow:0 0 0 3px var(--accent)}
+.tile .chk{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:12px;background:var(--accent);color:var(--onaccent);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px var(--cell)}
+.tile .chk svg{width:15px;height:15px}
+.tile.new .ph{background:var(--fill);display:flex;align-items:center;justify-content:center;color:var(--accent);box-shadow:none}
+.tile.new .ph svg{width:26px;height:26px}
+.tile.new .tn{color:var(--accent)}
+.result{padding:14px 20px 16px}
+.result .big{display:flex;align-items:baseline;gap:6px}
+.result .big b{font-size:34px;line-height:40px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums;color:var(--accent)}
+.result .formula{font-size:15px;line-height:20px;color:var(--label2);font-variant-numeric:tabular-nums;margin-top:2px}
+.result.err .big b{color:var(--label3)}
+.stepper{display:flex;border-radius:9px;background:var(--fill);height:32px;flex:none}
+.stepper span{width:47px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:400;color:var(--label)}
+.stepper span+span{border-left:1px solid var(--sep)}
+.pill{background:var(--fill);border-radius:8px;padding:5px 11px;font-size:17px;color:var(--label)}
+.err-ic{color:var(--red);width:20px;height:20px;flex:none}
+
+/* detail */
+.hero{padding:16px 20px 18px}
+.hero .lbl{font-size:15px;color:var(--label2);font-weight:500}
+.hero .huge{font-size:64px;line-height:64px;font-weight:700;letter-spacing:-1.5px;font-variant-numeric:tabular-nums;margin-top:2px}
+.hero .huge small{font-size:28px;letter-spacing:0;font-weight:600;color:var(--label2);margin-left:4px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 16px;padding-top:12px;border-top:.5px solid var(--sep)}
+.stats .sl{font-size:13px;color:var(--label2);font-weight:500;text-transform:uppercase;letter-spacing:-.08px}
+.stats .sv{font-size:22px;line-height:28px;font-weight:700;margin-top:2px}
+.stats .ss{font-size:15px;line-height:20px;color:var(--label2)}
+.btnp.wide{display:flex;width:100%}
+.hist .k small{display:block;font-size:15px;color:var(--label2);line-height:20px}
+.hist .r{align-items:center;padding-top:8px;padding-bottom:8px}
+.hist .ico{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex:none;color:#fff}
+.hist .ico svg{width:18px;height:18px}
+.hist .v{font-variant-numeric:tabular-nums}
+.undo{position:absolute;left:16px;right:16px;bottom:30px;height:56px;border-radius:28px;background:var(--glass);backdrop-filter:blur(24px) saturate(180%);
+  box-shadow:0 0 0 .5px var(--glass-b),0 8px 30px rgba(0,0,0,.18);display:flex;align-items:center;padding:0 8px 0 20px;gap:10px;z-index:25;font-size:15px;font-weight:500}
+.undo .k{flex:1}
+.undo .ub{height:40px;border-radius:20px;padding:0 16px;display:inline-flex;align-items:center;gap:6px;background:var(--fill);color:var(--accent);font-weight:600;font-size:15px}
+.undo svg{width:18px;height:18px}
+.undo .okc{color:var(--accent);width:22px;height:22px}
+
+/* dózy grid */
+.lib{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0 16px}
+.lib .card{background:var(--cell);border-radius:22px;overflow:hidden}
+.lib .ph{width:100%;height:120px;border-radius:0}
+.lib .cb{padding:10px 14px 12px}
+.lib .cn{font-size:17px;font-weight:600;line-height:22px}
+.lib .cw{font-size:15px;color:var(--label2);font-variant-numeric:tabular-nums}
+.lib .used{font-size:13px;color:var(--accent);font-weight:600;margin-top:2px}
+.photo-pick{display:flex;flex-direction:column;align-items:center;padding:18px 16px 16px;gap:14px}
+.photo-pick .ph{width:160px;height:120px;border-radius:18px}
+.photo-pick .btns{display:flex;gap:10px}
+.btnb{height:40px;padding:0 16px;border-radius:20px;background:var(--fill);color:var(--accent);display:inline-flex;align-items:center;gap:7px;font-size:15px;font-weight:600}
+.btnb svg{width:19px;height:19px}
+
+.ann{font-size:12px;color:#8a1d1d}
+</style>
+</head>
+<body>
+
+<!-- ======= SF Symbol stand-ins (inline SVG, outline weight ~ .regular) ======= -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4.5v15M4.5 12h15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.8l4.4 4.4L19 7.4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 4.5L7.5 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 4.5l7.5 7.5L9 19.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-fork" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3v5.5a2.5 2.5 0 0 0 5 0V3M7.5 3v18M7.5 11v10"/><path d="M18 21V3c-2.4 1.4-3.6 4.2-3.6 8.2V14H18"/></g></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></g></symbol>
+    <symbol id="i-scale" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M6.5 9h11l2.5 11H4z"/><circle cx="12" cy="6" r="2.4"/></g></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 13.5L4 9l4.5-4.5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></g></symbol>
+    <symbol id="i-cam" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 8.5a2 2 0 0 1 2-2h2.5L9 4.5h6l1.5 2H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.6"/></g></symbol>
+    <symbol id="i-photo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3.5 17l5-5 4 4 2.5-2.5 5 5"/><circle cx="15.5" cy="9" r="1.6"/></g></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 6.8v6.4" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="17" r="1.4" fill="#fff"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></g></symbol>
+    <symbol id="i-pot" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9.5h16v7.5a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path d="M2.5 9.5h19M9 6.5h6"/></g></symbol>
+    <symbol id="i-done" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.8 2.8L16.2 9.5"/></g></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3.5" y="8" width="17" height="11.5" rx="2.5"/><path d="M2.5 6.2c0-.7.5-1.2 1.2-1.2h16.6c.7 0 1.2.5 1.2 1.2V8h-19z"/></g></symbol>
+    <symbol id="i-sig" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></symbol>
+    <symbol id="i-wifi" viewBox="0 0 16 12"><path d="M8 2.2c2.4 0 4.6.9 6.2 2.5l1.2-1.3C13.4 1.4 10.8.4 8 .4S2.6 1.4.6 3.4l1.2 1.3C3.4 3.1 5.6 2.2 8 2.2zm0 3.4c1.5 0 2.8.6 3.8 1.5l1.2-1.3C11.7 4.6 9.9 3.8 8 3.8s-3.7.8-5 2l1.2 1.3c1-.9 2.3-1.5 3.8-1.5zM8 9l-1.9 2 1.9 1 1.9-1z"/></symbol>
+    <symbol id="i-bat" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="20" height="9" rx="2"/><rect x="24.5" y="4.3" width="1.8" height="4.4" rx=".9" opacity=".4"/></symbol>
+
+    <!-- "Photos" of real containers (stand-ins for the user's own photos) -->
+    <symbol id="p-glassL" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">
+      <rect width="100" height="100" fill="#d6c4a8"/><path d="M0 70 L100 58 L100 100 L0 100Z" fill="#cdb99b"/>
+      <rect x="12" y="22" width="76" height="56" rx="11" fill="#e9eff1" stroke="#9fb1b8" stroke-width="2.5"/>
+      <rect x="19" y="29" width="62" height="42" rx="7" fill="#f6f9fa"/>
+      <path d="M24 33 L44 33" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <rect x="44" y="18" width="12" height="7" rx="2" fill="#e0712c"/><rect x="44" y="75" width="12" height="7" rx="2" fill="#e0712c"/>
+      <rect x="8" y="44" width="7" height="12" rx="2" fill="#e0712c"/><rect x="85" y="44" width="7" height="12" rx="2" fill="#e0712c"/>
+    </symbol>
+    <symbol id="p-glassM" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">
+      <rect width="100" height="100" fill="#bfbbb4"/><circle cx="78" cy="18" r="30" fill="#c9c5be"/>
+      <rect x="22" y="20" width="56" height="58" rx="10" fill="#e8eef0" stroke="#9fb1b8" stroke-width="2.5"/>
+      <rect x="28" y="26" width="44" height="46" rx="6" fill="#f6f9fa"/>
+      <rect x="44" y="16" width="12" height="7" rx="2" fill="#3f78c4"/><rect x="44" y="75" width="12" height="7" rx="2" fill="#3f78c4"/>
+      <rect x="18" y="43" width="7" height="12" rx="2" fill="#3f78c4"/><rect x="75" y="43" width="7" height="12" rx="2" fill="#3f78c4"/>
+    </symbol>
+    <symbol id="p-plastic" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">
+      <rect width="100" height="100" fill="#d9cbb4"/><path d="M0 30 L100 22 L100 26 L0 34Z" fill="#cbbba1"/>
+      <rect x="14" y="26" width="72" height="50" rx="8" fill="#3a9a66"/>
+      <rect x="18" y="30" width="64" height="42" rx="6" fill="#f1f3f1"/>
+      <rect x="22" y="34" width="56" height="34" rx="4" fill="#fbfcfb"/>
+    </symbol>
+    <symbol id="p-pot" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">
+      <rect width="100" height="100" fill="#c8c2b8"/>
+      <rect x="4" y="46" width="16" height="8" rx="3" fill="#2f3337"/><rect x="80" y="46" width="16" height="8" rx="3" fill="#2f3337"/>
+      <circle cx="50" cy="50" r="33" fill="#8d949b"/><circle cx="50" cy="50" r="28" fill="#b9bfc4"/>
+      <circle cx="50" cy="50" r="28" fill="none" stroke="#a4abb1" stroke-width="2"/>
+      <path d="M33 38 Q40 30 50 29" stroke="#dde1e4" stroke-width="3" fill="none" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="p-round" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">
+      <rect width="100" height="100" fill="#cfc0a6"/>
+      <circle cx="50" cy="50" r="29" fill="#e8eef0" stroke="#9fb1b8" stroke-width="2.5"/><circle cx="50" cy="50" r="22" fill="#f6f9fa"/>
+      <rect x="45" y="17" width="10" height="7" rx="2" fill="#c8323a"/><rect x="45" y="76" width="10" height="7" rx="2" fill="#c8323a"/>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="page-h">
+  <h1>Porcie · v1 screens</h1>
+  <p>Native iOS 26 / SwiftUI, Slovak UI, iPhone 393 × 852 pt. One NavigationStack: <b>Prehľad</b> is the root (what the NFC tag opens), <b>Dózy</b> and <b>+</b> are toolbar buttons. Clickable: tap a dish, <i>+</i>, <i>Dózy</i>, <i>Prepočítať</i> to jump to that screen (green outline). Today in the mockup = utorok 8. 12. 2026. Container photos are drawn stand-ins for Adam's own photos.</p>
+  <div class="legend">
+    <span><i class="dot" style="background:#1E7B34"></i> Accent / OK (green, AA)</span>
+    <span><i class="dot" style="background:#C05600"></i> Zjesť dnes (orange, AA)</span>
+    <span><i class="dot" style="background:#D70015"></i> Po dátume (systemRed, accessible)</span>
+  </div>
+</header>
+
+<!-- ================= ROW 1 ================= -->
+<h2 class="row-h">Prehľad (root, opened by NFC tag)</h2>
+<div class="grid">
+
+<!-- 1 HOME LIGHT -->
+<section class="shot" id="s-home">
+  <div class="cap"><b>1 · Prehľad</b><span>Default, light. Sorted by urgency, most urgent on top.</span></div>
+  <div class="phone">
+    <div class="status"><span>9:41</span><i class="island"></i><span class="sicons"><svg width="18" height="12"><use href="#i-sig"/></svg><svg width="16" height="12"><use href="#i-wifi"/></svg><svg width="27" height="13"><use href="#i-bat"/></svg></span></div>
+    <div class="nav">
+      <span></span>
+      <span class="grp">
+        <a class="gb" href="#s-dozy" aria-label="Dózy"><svg><use href="#i-box"/></svg>Dózy</a>
+        <a class="gb ic pro" href="#s-add" aria-label="Pridať jedlo"><svg><use href="#i-plus"/></svg></a>
+      </span>
+    </div>
+    <div class="scroll">
+      <h1 class="lt">Porcie</h1>
+
+      <div class="sec"><div class="cell">
+        <a class="r dish" href="#s-detail">
+          <span class="ph"><svg><use href="#p-glassM"/></svg></span>
+          <span class="m">
+            <span class="dname">Kuracie prsia</span>
+            <span class="grams"><span class="gnum">180 g</span><span class="gunit">/ porcia</span></span>
+            <span class="meta"><span>ostávajú 2 porcie</span><span class="sep">·</span><span class="fr today"><svg><use href="#i-clock"/></svg>zjesť dnes</span></span>
+          </span>
+          <svg class="chev"><use href="#i-chev"/></svg>
+        </a>
+        <a class="r act" href="#s-detail"><svg><use href="#i-fork"/></svg>Zjedol som porciu</a>
+      </div></div>
+
+      <div class="sec"><div class="cell">
+        <a class="r dish" href="#s-detail">
+          <span class="ph"><svg><use href="#p-glassL"/></svg></span>
+          <span class="m">
+            <span class="dname">Cestoviny bolognese</span>
+            <span class="grams"><span class="gnum">230 g</span><span class="gunit">/ porcia</span></span>
+            <span class="meta"><span>ostávajú 3 porcie</span><span class="sep">·</span><span class="fr">zjesť do štvrtka</span></span>
+          </span>
+          <svg class="chev"><use href="#i-chev"/></svg>
+        </a>
+        <a class="r act" href="#s-detail"><svg><use href="#i-fork"/></svg>Zjedol som porciu</a>
+      </div></div>
+
+      <div class="sec"><div class="cell">
+        <a class="r dish" href="#s-detail">
+          <span class="ph"><svg><use href="#p-plastic"/></svg></span>
+          <span class="m">
+            <span class="dname">Mleté kuracie s ryžou</span>
+            <span class="grams"><span class="gnum">245 g</span><span class="gunit">/ porcia</span></span>
+            <span class="meta"><span>ostávajú 4 porcie</span><span class="sep">·</span><span class="fr">zjesť do piatku</span></span>
+          </span>
+          <svg class="chev"><use href="#i-chev"/></svg>
+        </a>
+        <a class="r act" href="#s-detail"><svg><use href="#i-fork"/></svg>Zjedol som porciu</a>
+      </div></div>
+    </div>
+    <i class="homeind"></i>
+  </div>
+  <p class="note"><b>Why:</b> the grams number is the largest text on screen because it is the one thing Adam forgets. Each dish is its own inset section with a full-width action row, so eating a portion is one tap straight after the NFC scan (no detail screen needed).</p>
+</section>
+
+<!-- 2 HOME DARK + SWIPE + EXPIRED -->
+<section class="shot" id="s-home-dark">
+  <div class="cap"><b>2 · Prehľad · dark, next day</b><span>streda 9. 12.: chicken is past date, swipe action shown on pasta.</span></div>
+  <div class="phone dark">
+    <div class="status"><span>9:41</span><i class="island"></i><span class="sicons"><svg width="18" height="12"><use href="#i-sig"/></svg><svg width="16" height="12"><use href="#i-wifi"/></svg><svg width="27" height="13"><use href="#i-bat"/></svg></span></div>
+    <div class="nav">
+      <span></span>
+      <span class="grp">
+        <a class="gb" href="#s-dozy"><svg><use href="#i-box"/></svg>Dózy</a>
+        <a class="gb ic pro" href="#s-add"><svg><use href="#i-plus"/></svg></a>
+      </span>
+    </div>
+    <div class="scroll">
+      <h1 class="lt">Porcie</h1>
+
+      <div class="sec"><div class="cell">
+        <a class="r dish" href="#s-detail">
+          <span class="ph"><svg><use href="#p-glassM"/></svg></span>
+          <span class="m">
+            <span class="dname">Kuracie prsia</span>
+            <span class="grams"><span class="gnum">180 g</span><span class="gunit">/ porcia</span></span>
+            <span class="meta"><span>ostávajú 2 porcie</span><span class="sep">·</span><span class="fr exp"><svg><use href="#i-warn"/></svg>po dátume 1 deň</span></span>
+          </span>
+          <svg class="chev"><use href="#i-chev"/></svg>
+        </a>
+        <a class="r act" href="#s-detail"><svg><use href="#i-fork"/></svg>Zjedol som porciu</a>
+      </div></div>
+
+      <div class="sec"><div class="cell">
+        <div class="swipewrap">
+          <div class="under"><svg><use href="#i-fork"/></svg>Zjedol som</div>
+          <a class="r dish" href="#s-detail">
+            <span class="ph"><svg><use href="#p-glassL"/></svg></span>
+            <span class="m">
+              <span class="dname">Cestoviny bolognese</span>
+              <span class="grams"><span class="gnum">230 g</span><span class="gunit">/ porcia</span></span>
+              <span class="meta"><span>ostávajú 2 porcie</span><span class="sep">·</span><span class="fr">zjesť zajtra</span></span>
+            </span>
+          </a>
+        </div>
+        <a class="r act" href="#s-detail"><svg><use href="#i-fork"/></svg>Zjedol som porciu</a>
+      </div></div>
+
+      <div class="sec"><div class="cell">
+        <a class="r dish" href="#s-detail">
+          <span class="ph"><svg><use href="#p-plastic"/></svg></span>
+          <span class="m">
+            <span class="dname">Mleté kuracie s ryžou</span>
+            <span class="grams"><span class="gnum">245 g</span><span class="gunit">/ porcia</span></span>
+            <span class="meta"><span>ostávajú 4 porcie</span><span class="sep">·</span><span class="fr">zjesť do piatku</span></span>
+          </span>
+          <svg class="chev"><use href="#i-chev"/></svg>
+        </a>
+        <a class="r act" href="#s-detail"><svg><use href="#i-fork"/></svg>Zjedol som porciu</a>
+      </div></div>
+    </div>
+    <i class="homeind"></i>
+  </div>
+  <p class="note"><b>Urgency:</b> only two colored states (orange clock = today, red warning = past date), each with icon + words, never color alone. "zjesť zajtra" stays neutral on purpose so the list doesn't turn orange every day. Leading full-swipe = same action as the row button.</p>
+</section>
+
+<!-- 3 EMPTY -->
+<section class="shot" id="s-empty">
+  <div class="cap"><b>3 · Prehľad · prázdny</b><span>No active dishes (first launch or all eaten).</span></div>
+  <div class="phone">
+    <div class="status"><span>9:41</span><i class="island"></i><span class="sicons"><svg width="18" height="12"><use href="#i-sig"/></svg><svg width="16" height="12"><use href="#i-wifi"/></svg><svg width="27" height="13"><use href="#i-bat"/></svg></span></div>
+    <div class="nav">
+      <span></span>
+      <span class="grp">
+        <a class="gb" href="#s-dozy"><svg><use href="#i-box"/></svg>Dózy</a>
+        <a class="gb ic pro" href="#s-add"><svg><use href="#i-plus"/></svg></a>
+      </span>
+    </div>
+    <div class="scroll"><h1 class="lt">Porcie</h1></div>
+    <div class="empty">
+      <svg class="big"><use href="#i-pot"/></svg>
+      <h2>Nič uvarené</h2>
+      <p>Keď navaríš, odváž jedlo aj s dózou a pridaj ho sem. Porcie ti spočítam.</p>
+      <a class="btnp" href="#s-add"><svg><use href="#i-plus"/></svg>Pridať jedlo</a>
+    </div>
+    <i class="homeind"></i>
+  </div>
+  <p class="note"><b>SwiftUI:</b> <code>ContentUnavailableView</code> with an <code>actions:</code> button. Explains the one thing to do (weigh with container), not the app.</p>
+</section>
+</div>
+
+<!-- ================= ROW 2 ================= -->
+<h2 class="row-h">Pridať jedlo (sheet, large detent) and Detail</h2>
+<div class="grid">
+
+<!-- 4 ADD FILLED -->
+<section class="shot" id="s-add">
+  <div class="cap"><b>4 · Nové jedlo · vyplnené</b><span>Field order = tap order: name, container, weight, portions, save.</span></div>
+  <div class="phone">
+    <div class="behind"><div class="card"><div class="lt">Porcie</div></div></div>
+    <div class="status" style="color:#fff"><span>9:41</span><i class="island"></i><span class="sicons"><svg width="18" height="12"><use href="#i-sig"/></svg><svg width="16" height="12"><use href="#i-wifi"/></svg><svg width="27" height="13"><use href="#i-bat"/></svg></span></div>
+    <div class="sheet">
+      <div class="nav">
+        <a class="gb ic" href="#s-home" aria-label="Zrušiť"><svg><use href="#i-x"/></svg></a>
+        <span class="ttl">Nové jedlo</span>
+        <a class="gb ic pro" href="#s-home" aria-label="Uložiť"><svg><use href="#i-check"/></svg></a>
+      </div>
+      <div class="scroll">
+        <div class="sec"><div class="sh">Názov</div><div class="cell">
+          <div class="r"><span class="tf">Cestoviny bolognese</span></div>
+          <div class="r" style="padding:0"><div class="chips"><span class="chip on">Cestoviny bolognese</span><span class="chip">Kuracie prsia</span><span class="chip">Mleté kuracie</span></div></div>
+        </div></div>
+
+        <div class="sec"><div class="sh">Dóza</div><div class="cell"><div class="tiles">
+          <div class="tile on"><span class="ph" style="display:block"><svg><use href="#p-glassL"/></svg></span><span class="chk"><svg><use href="#i-check"/></svg></span><div class="tn">Veľká sklenená</div><div class="tw">420 g</div></div>
+          <div class="tile"><span class="ph" style="display:block"><svg><use href="#p-glassM"/></svg></span><div class="tn">Stredná sklenená</div><div class="tw">310 g</div></div>
+          <div class="tile"><span class="ph" style="display:block"><svg><use href="#p-plastic"/></svg></span><div class="tn">Zelená plastová</div><div class="tw">95 g</div></div>
+          <div class="tile"><span class="ph" style="display:block"><svg><use href="#p-pot"/></svg></span><div class="tn">Hrniec 20 cm</div><div class="tw">1 180 g</div></div>
+          <div class="tile"><span class="ph" style="display:block"><svg><use href="#p-round"/></svg></span><div class="tn">Malá okrúhla</div><div class="tw">180 g</div></div>
+          <a class="tile new" href="#s-dozanew"><span class="ph"><svg><use href="#i-plus"/></svg></span><div class="tn">Nová dóza</div></a>
+        </div></div></div>
+
+        <div class="sec"><div class="sh">Váženie</div><div class="cell">
+          <div class="r"><span class="k">Váha s dózou</span><span class="num">1 340</span><span class="unit">g</span></div>
+          <div class="r"><span class="k">Počet porcií</span><span class="num">4<i class="caret"></i></span></div>
+          <div class="r result" style="display:block">
+            <div class="big"><b>230 g</b><span class="unit">/ porcia</span></div>
+            <div class="formula">(1 340 g − 420 g dóza) ÷ 4 = 230 g / porcia</div>
+          </div>
+        </div></div>
+      </div>
+    </div>
+    <i class="homeind"></i>
+  </div>
+  <p class="note"><b>15-second path:</b> 1 tap name chip, 1 tap container, type weight, type portions, tap save = 4 taps + 2 numbers. Portions has <b>no default</b> (empty field) so a stale "4" can never silently produce wrong grams. Result updates live and shows its own math so a typo is visible.</p>
+</section>
+
+<!-- 5 ADD SCROLLED + ERROR -->
+<section class="shot" id="s-add-err">
+  <div class="cap"><b>5 · Nové jedlo · posunuté + chyba</b><span>Lower part with freshness defaults; weight lower than container.</span></div>
+  <div class="phone">
+    <div class="behind"><div class="card"><div class="lt">Porcie</div></div></div>
+    <div class="status" style="color:#fff"><span>9:41</span><i class="island"></i><span class="sicons"><svg width="18" height="12"><use href="#i-sig"/></svg><svg width="16" height="12"><use href="#i-wifi"/></svg><svg width="27" height="13"><use href="#i-bat"/></svg></span></div>
+    <div class="sheet">
+      <div class="nav">
+        <a class="gb ic" href="#s-home"><svg><use href="#i-x"/></svg></a>
+        <span class="ttl">Nové jedlo</span>
+        <span class="gb ic dis" aria-disabled="true"><svg><use href="#i-check"/></svg></span>
+      </div>
+      <div class="scroll" style="padding-top:0"><div style="transform:translateY(-58px)">
+        <div class="sec"><div class="cell"><div class="tiles">
+          <div class="tile"><span class="ph" style="display:block"><svg><use href="#p-glassL"/></svg></span><div class="tn">Veľká sklenená</div><div class="tw">420 g</div></div>
+          <div class="tile"><span class="ph" style="display:block"><svg><use href="#p-glassM"/></svg></span><div class="tn">Stredná sklenená</div><div class="tw">310 g</div></div>
+          <div class="tile"><span class="ph" style="display:block"><svg><use href="#p-plastic"/></svg></span><div class="tn">Zelená plastová</div><div class="tw">95 g</div></div>
+          <div class="tile"><span class="ph" style="display:block"><svg><use href="#p-pot"/></svg></span><div class="tn">Hrniec 20 cm</div><div class="tw">1 180 g</div></div>
+          <div class="tile on"><span class="ph" style="display:block"><svg><use href="#p-round"/></svg></span><span class="chk"><svg><use href="#i-check"/></svg></span><div class="tn">Malá okrúhla</div><div class="tw">180 g</div></div>
+          <a class="tile new" href="#s-dozanew"><span class="ph"><svg><use href="#i-plus"/></svg></span><div class="tn">Nová dóza</div></a>
+        </div></div></div>
+
+        <div class="sec"><div class="sh">Váženie</div><div class="cell">
+          <div class="r"><span class="k">Váha s dózou</span><span class="num" style="color:var(--red)">150</span><span class="unit">g</span><svg class="err-ic"><use href="#i-warn"/></svg></div>
+          <div class="r"><span class="k">Počet porcií</span><span class="tf ph-t" style="flex:none">napr. 4</span></div>
+          <div class="r result err" style="display:block">
+            <div class="big"><b>– g</b><span class="unit">/ porcia</span></div>
+            <div class="formula">Doplň váhu a počet porcií.</div>
+          </div>
+        </div>
+        <div class="sf err">Váha je menšia ako dóza (180 g). Váž jedlo aj s dózou.</div></div>
+
+        <div class="sec"><div class="sh">Trvanlivosť</div><div class="cell">
+          <div class="r"><span class="k">Uvarené</span><span class="pill">dnes</span></div>
+          <div class="r"><span class="k">Vydrží <b>5 dní</b></span><span class="stepper"><span>−</span><span>+</span></span></div>
+        </div>
+        <div class="sf">Zjesť do nedele 13. 12.</div></div>
+      </div></div>
+    </div>
+    <i class="homeind"></i>
+  </div>
+  <p class="note"><b>Validation is inline</b> (red text under the section, icon in the field), never an alert. Save (checkmark) stays disabled until name, container, weight &gt; tare and portions ≥ 1 are valid. Cooked date and shelf life are pre-filled, so most days Adam never scrolls here.</p>
+</section>
+
+<!-- 6 DETAIL -->
+<section class="shot" id="s-detail">
+  <div class="cap"><b>6 · Detail jedla · po „Zjedol som porciu“</b><span>Undo banner visible for 6 s after the tap.</span></div>
+  <div class="phone">
+    <div class="status"><span>9:41</span><i class="island"></i><span class="sicons"><svg width="18" height="12"><use href="#i-sig"/></svg><svg width="16" height="12"><use href="#i-wifi"/></svg><svg width="27" height="13"><use href="#i-bat"/></svg></span></div>
+    <div class="nav">
+      <a class="gb ic" href="#s-home" aria-label="Späť"><svg><use href="#i-back"/></svg></a>
+      <span class="ttl">Cestoviny bolognese</span>
+      <span class="gb ic" aria-label="Viac"><svg><use href="#i-dots"/></svg></span>
+    </div>
+    <div class="scroll" style="padding-top:112px">
+      <div class="sec"><div class="cell hero">
+        <div class="lbl">Jedna porcia</div>
+        <div class="huge">230<small>g</small></div>
+        <div class="stats">
+          <div><div class="sl">Ostávajú</div><div class="sv">2 porcie</div><div class="ss">pôvodne 4</div></div>
+          <div><div class="sl">Zjesť do</div><div class="sv">štvrtka</div><div class="ss">10. 12. · ešte 2 dni</div></div>
+        </div>
+        <a class="btnp wide" href="#s-detail"><svg><use href="#i-fork"/></svg>Zjedol som porciu</a>
+      </div></div>
+
+      <div class="sec"><div class="cell">
+        <a class="r act" href="#s-recalc"><svg><use href="#i-scale"/></svg>Prepočítať podľa váhy</a>
+        <div class="r act"><svg><use href="#i-done"/></svg>Hotovo, zjedené</div>
+      </div></div>
+
+      <div class="sec hist"><div class="sh">História</div><div class="cell">
+        <div class="r"><span class="ico" style="background:var(--accent)"><svg><use href="#i-fork"/></svg></span><span class="k">Zjedená porcia<small>dnes 12:40</small></span><span class="v">230 g</span></div>
+        <div class="r"><span class="ico" style="background:var(--accent)"><svg><use href="#i-fork"/></svg></span><span class="k">Zjedená porcia<small>po 7. 12. · 12:30</small></span><span class="v">230 g</span></div>
+        <div class="r"><span class="ico" style="background:#6C6C70"><svg><use href="#i-pot"/></svg></span><span class="k">Uvarené · Veľká sklenená<small>so 5. 12. · 1 340 g s dózou</small></span><span class="v">4 ×</span></div>
+      </div></div>
+
+    </div>
+    <div class="undo" role="status"><svg class="okc"><use href="#i-done"/></svg><span class="k">Porcia zapísaná · ostávajú 2</span><span class="ub"><svg><use href="#i-undo"/></svg>Späť</span></div>
+    <i class="homeind"></i>
+  </div>
+  <p class="note"><b>Undo, not confirm:</b> eating is frequent and cheap to reverse, so it commits instantly and offers "Späť" (also shown on Prehľad). "Hotovo, zjedené" archives and asks once via confirmation dialog only if portions are still left. The "more" menu holds "Vymazať jedlo".</p>
+</section>
+</div>
+
+<!-- ================= ROW 3 ================= -->
+<h2 class="row-h">Prepočítať and Dózy</h2>
+<div class="grid">
+
+<!-- 7 RECALC -->
+<section class="shot" id="s-recalc">
+  <div class="cap"><b>7 · Prepočítať · vyplnené</b><span>Sheet, medium detent over Detail.</span></div>
+  <div class="phone">
+    <div class="status"><span>9:41</span><i class="island"></i><span class="sicons"><svg width="18" height="12"><use href="#i-sig"/></svg><svg width="16" height="12"><use href="#i-wifi"/></svg><svg width="27" height="13"><use href="#i-bat"/></svg></span></div>
+    <div class="nav">
+      <span class="gb ic"><svg><use href="#i-back"/></svg></span>
+      <span class="ttl">Cestoviny bolognese</span>
+      <span class="gb ic"><svg><use href="#i-dots"/></svg></span>
+    </div>
+    <div class="scroll" style="padding-top:112px">
+      <div class="sec"><div class="cell hero">
+        <div class="lbl">Jedna porcia</div>
+        <div class="huge">230<small>g</small></div>
+        <div class="stats">
+          <div><div class="sl">Ostávajú</div><div class="sv">2 porcie</div><div class="ss">pôvodne 4</div></div>
+          <div><div class="sl">Zjesť do</div><div class="sv">štvrtka</div><div class="ss">10. 12. · ešte 2 dni</div></div>
+        </div>
+      </div></div>
+    </div>
+    <div class="scrim"></div>
+    <div class="sheet medium">
+      <div class="nav">
+        <a class="gb ic" href="#s-detail" aria-label="Zrušiť"><svg><use href="#i-x"/></svg></a>
+        <span class="ttl">Prepočítať</span>
+        <a class="gb ic pro" href="#s-detail" aria-label="Uložiť"><svg><use href="#i-check"/></svg></a>
+      </div>
+      <div class="scroll">
+        <div class="sec"><div class="cell">
+          <div class="r"><span class="k">Váha teraz s dózou</span><span class="num">860<i class="caret"></i></span><span class="unit">g</span></div>
+          <div class="r"><span class="k">Dóza</span><span class="v">Veľká sklenená · 420 g</span></div>
+          <div class="r"><span class="k">Ostávajú porcie</span><span class="num" style="margin-right:6px">2</span><span class="stepper"><span>−</span><span>+</span></span></div>
+        </div></div>
+        <div class="sec"><div class="cell">
+          <div class="r result" style="display:block">
+            <div class="big"><b>220 g</b><span class="unit">/ porcia</span><span class="unit" style="margin-left:auto;font-size:15px">predtým 230 g</span></div>
+            <div class="formula">(860 g − 420 g dóza) ÷ 2 = 220 g / porcia</div>
+          </div>
+        </div><div class="sf">Odváž dózu so zvyškom jedla, s vekom ako pri prvom vážení.</div></div>
+      </div>
+    </div>
+    <i class="homeind"></i>
+  </div>
+  <p class="note"><b>Why a sheet:</b> it is a 1-number task on top of the dish, so Adam keeps context (old 230 g stays visible behind and in "predtým"). Portions left is editable here too, in case he took a portion without logging it.</p>
+</section>
+
+<!-- 8 DÓZY -->
+<section class="shot" id="s-dozy">
+  <div class="cap"><b>8 · Dózy</b><span>Pushed from Prehľad toolbar. 2-column photo grid.</span></div>
+  <div class="phone">
+    <div class="status"><span>9:41</span><i class="island"></i><span class="sicons"><svg width="18" height="12"><use href="#i-sig"/></svg><svg width="16" height="12"><use href="#i-wifi"/></svg><svg width="27" height="13"><use href="#i-bat"/></svg></span></div>
+    <div class="nav">
+      <a class="gb ic" href="#s-home" aria-label="Porcie"><svg><use href="#i-back"/></svg></a>
+      <a class="gb ic pro" href="#s-dozanew" aria-label="Pridať dózu"><svg><use href="#i-plus"/></svg></a>
+    </div>
+    <div class="scroll">
+      <h1 class="lt">Dózy</h1>
+      <div class="lib">
+        <div class="card"><span class="ph" style="display:block"><svg><use href="#p-glassL"/></svg></span><div class="cb"><div class="cn">Veľká sklenená</div><div class="cw">420 g</div><div class="used">Cestoviny bolognese</div></div></div>
+        <div class="card"><span class="ph" style="display:block"><svg><use href="#p-glassM"/></svg></span><div class="cb"><div class="cn">Stredná sklenená</div><div class="cw">310 g</div><div class="used">Kuracie prsia</div></div></div>
+        <div class="card"><span class="ph" style="display:block"><svg><use href="#p-plastic"/></svg></span><div class="cb"><div class="cn">Zelená plastová</div><div class="cw">95 g</div><div class="used">Mleté kuracie s ryžou</div></div></div>
+        <div class="card"><span class="ph" style="display:block"><svg><use href="#p-pot"/></svg></span><div class="cb"><div class="cn">Hrniec 20 cm</div><div class="cw">1 180 g</div></div></div>
+        <div class="card"><span class="ph" style="display:block"><svg><use href="#p-round"/></svg></span><div class="cb"><div class="cn">Malá okrúhla</div><div class="cw">180 g</div></div></div>
+      </div>
+      <div class="sf" style="padding:12px 36px 0">Váha prázdnej dózy sa pri pridaní jedla odpočíta. Podrž dózu pre úpravu alebo vymazanie.</div>
+    </div>
+    <i class="homeind"></i>
+  </div>
+  <p class="note"><b>Why push, not tab:</b> Adam visits Dózy maybe once a month; a tab bar would cost 83 pt on the screen he opens every day. Green line = which dish is currently in it (helps find the right box in the fridge).</p>
+</section>
+
+<!-- 9 NOVÁ DÓZA -->
+<section class="shot" id="s-dozanew">
+  <div class="cap"><b>9 · Nová dóza</b><span>Sheet from Dózy "+" or from "Nová dóza" tile in the add sheet.</span></div>
+  <div class="phone dark">
+    <div class="behind"><div class="card"><div class="lt">Dózy</div></div></div>
+    <div class="status" style="color:#fff"><span>9:41</span><i class="island"></i><span class="sicons"><svg width="18" height="12"><use href="#i-sig"/></svg><svg width="16" height="12"><use href="#i-wifi"/></svg><svg width="27" height="13"><use href="#i-bat"/></svg></span></div>
+    <div class="sheet">
+      <div class="nav">
+        <a class="gb ic" href="#s-dozy" aria-label="Zrušiť"><svg><use href="#i-x"/></svg></a>
+        <span class="ttl">Nová dóza</span>
+        <a class="gb ic pro" href="#s-dozy" aria-label="Uložiť"><svg><use href="#i-check"/></svg></a>
+      </div>
+      <div class="scroll">
+        <div class="sec"><div class="cell"><div class="photo-pick">
+          <span class="ph"><svg><use href="#p-round"/></svg></span>
+          <div class="btns"><span class="btnb"><svg><use href="#i-cam"/></svg>Odfotiť</span><span class="btnb"><svg><use href="#i-photo"/></svg>Z fotiek</span></div>
+        </div></div><div class="sf">Odfoť dózu zhora, nech ju spoznáš aj v chladničke.</div></div>
+
+        <div class="sec"><div class="sh">Názov</div><div class="cell">
+          <div class="r"><span class="tf">Malá okrúhla</span></div>
+        </div></div>
+
+        <div class="sec"><div class="sh">Váha prázdnej dózy</div><div class="cell">
+          <div class="r"><span class="tf num">180<i class="caret"></i></span><span class="unit">g</span></div>
+        </div><div class="sf">Váž s vekom, ak ho necháš na dóze aj pri vážení jedla.</div></div>
+      </div>
+    </div>
+    <i class="homeind"></i>
+  </div>
+  <p class="note"><b>Dark mode</b> shown here. Photo is optional (placeholder = container SF Symbol), name and weight are required. Camera button only appears if a camera is available.</p>
+</section>
+</div>
+
+</body>
+</html>
