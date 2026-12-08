@@ -258,12 +258,12 @@ struct PrepocitatView: View {
     }
 
     private var newGrams: Int? {
-        if case .success(let g) = preview { return g }
+        if case .success(let g)? = preview { return g }
         return nil
     }
 
     private var errorMessage: String? {
-        guard weightTouched, case .failure(let err) = preview else { return nil }
+        guard weightTouched, case .failure(let err)? = preview else { return nil }
         switch err {
         case .recalcWeightTooHigh: return DishInputError.weightTooHigh.message
         case .recalcWeightNotAboveTare(let tare): return SlovakText.weightBelowTare(tareGrams: tare)
