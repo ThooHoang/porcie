@@ -1,0 +1,32 @@
+{
+  "name": "Porcie",
+  "identifier": "com.thqworks.porcie.source",
+  "subtitle": "Personal meal-prep portion tracker",
+  "description": "Source for Porcie. New versions are added automatically by the release workflow (tag v*).",
+  "iconURL": "https://raw.githubusercontent.com/ThooHoang/porcie/main/docs/icon.png",
+  "website": "https://github.com/ThooHoang/porcie",
+  "tintColor": "#1E7B34",
+  "featuredApps": ["com.thqworks.porcie"],
+  "apps": [
+    {
+      "name": "Porcie",
+      "bundleIdentifier": "com.thqworks.porcie",
+      "developerName": "ThooHoang",
+      "subtitle": "Koľko gramov má jedna porcia",
+      "localizedDescription": "Odváž navarené jedlo aj s dózou, zadaj počet porcií a Porcie si zapamätá, koľko gramov má jedna porcia, koľko porcií ostáva a dokedy ich treba zjesť. Dáta ostávajú len v telefóne.",
+      "iconURL": "https://raw.githubusercontent.com/ThooHoang/porcie/main/docs/icon.png",
+      "tintColor": "#1E7B34",
+      "category": "lifestyle",
+      "screenshots": [],
+      "versions": [],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSCameraUsageDescription": "Porcie používa fotoaparát, aby si mohol odfotiť svoje dózy.",
+          "NSPhotoLibraryUsageDescription": "Porcie si z fotiek vezme len fotku dózy, ktorú vyberieš."
+        }
+      }
+    }
+  ],
+  "news": []
+}
