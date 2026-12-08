@@ -17,15 +17,24 @@ public enum Freshness {
     /// Last day it is OK to eat the dish.
     ///
     /// The cook day counts as day 1 (Adam's decision, overrides SPEC §3):
-    /// `eatBy = startOfDay(cookedDate) + (shelfLifeDays − 1)` days.
+    /// `eatBy = cookedDay + (shelfLifeDays − 1)` days.
     /// Cooked Tue 8 Dec with 5 days → Sat 12 Dec ("dnes + 4").
-    public static func eatBy(cookedDate: Date, shelfLifeDays: Int, calendar: Calendar) -> Date {
-        let start = calendar.startOfDay(for: cookedDate)
-        let offset = max(1, shelfLifeDays) - 1
-        return calendar.date(byAdding: .day, value: offset, to: start) ?? start
+    /// Civil dates, so a time-zone change never moves the day.
+    public static func eatBy(cookedDay: CivilDate, shelfLifeDays: Int) -> CivilDate {
+        cookedDay.adding(days: max(1, shelfLifeDays) - 1)
     }
 
-    /// Calendar days from today to `eatBy` (0 = today, negative = past).
+    /// Days from today to `eatBy` (0 = today, negative = past).
+    public static func daysLeft(eatBy: CivilDate, today: CivilDate) -> Int {
+        today.days(to: eatBy)
+    }
+
+    /// Days from the device's local "today" (`now` in `calendar`) to `eatBy`.
+    public static func daysLeft(eatBy: CivilDate, now: Date, calendar: Calendar) -> Int {
+        daysLeft(eatBy: eatBy, today: CivilDate(now, calendar: calendar))
+    }
+
+    /// Calendar days between two instants in `calendar` (used for history timestamps).
     public static func daysLeft(eatBy: Date, now: Date, calendar: Calendar) -> Int {
         let from = calendar.startOfDay(for: now)
         let to = calendar.startOfDay(for: eatBy)

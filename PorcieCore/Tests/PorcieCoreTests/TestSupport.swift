@@ -13,14 +13,18 @@ enum T {
         cal.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
     }
 
+    static func day(_ y: Int, _ m: Int, _ d: Int) -> CivilDate {
+        CivilDate(year: y, month: m, day: d)
+    }
+
     /// Tuesday 8 Dec 2026 = "today" in the mockup.
     static let today = date(2026, 12, 8, 12, 0)
 
     static let nb = "\u{00A0}"
 
     static func input(name: String = "Cestoviny bolognese", tare: Int = 420, gross: Int = 1340, portions: Int = 4,
-                      cooked: Date = date(2026, 12, 5, 0, 0), shelf: Int = 5) -> DishInput {
+                      cooked: CivilDate = day(2026, 12, 5), shelf: Int = 5) -> DishInput {
         DishInput(name: name, containerName: "Veľká sklenená", tareGrams: tare, grossGrams: gross,
-                  portionsTotal: portions, cookedDate: cal.startOfDay(for: cooked), shelfLifeDays: shelf)
+                  portionsTotal: portions, cookedDate: cooked, shelfLifeDays: shelf)
     }
 }

@@ -69,7 +69,8 @@ public struct DishState: Equatable, Sendable {
     public var portionsEaten: Int
     public private(set) var portionsLeft: Int
     public var gramsPerPortionExact: Double
-    public var cookedDate: Date
+    /// Cook day (civil date: a time-zone change never moves it).
+    public var cookedDate: CivilDate
     public var shelfLifeDays: Int
     public var archivedAt: Date?
     public var lastRecalc: RecalcRecord?
@@ -95,7 +96,7 @@ public struct DishState: Equatable, Sendable {
 
     /// Restore from storage. `portionsLeft` is re-derived, so a stored value can never drift.
     public init(name: String, containerName: String, tareGrams: Int, grossGrams: Int, portionsTotal: Int,
-                portionsEaten: Int, gramsPerPortionExact: Double, cookedDate: Date, shelfLifeDays: Int,
+                portionsEaten: Int, gramsPerPortionExact: Double, cookedDate: CivilDate, shelfLifeDays: Int,
                 archivedAt: Date?, lastRecalc: RecalcRecord?, eatenSinceRecalc: Int) {
         self.name = name
         self.containerName = containerName
@@ -118,12 +119,13 @@ public struct DishState: Equatable, Sendable {
     public var gramsPerPortion: Int { PortionMath.roundedGrams(gramsPerPortionExact) }
     public var isArchived: Bool { archivedAt != nil }
 
-    public func eatBy(calendar: Calendar) -> Date {
-        Freshness.eatBy(cookedDate: cookedDate, shelfLifeDays: shelfLifeDays, calendar: calendar)
+    public var eatBy: CivilDate {
+        Freshness.eatBy(cookedDay: cookedDate, shelfLifeDays: shelfLifeDays)
     }
 
+    /// Days left from the device's local today (`now` in `calendar`).
     public func daysLeft(now: Date, calendar: Calendar) -> Int {
-        Freshness.daysLeft(eatBy: eatBy(calendar: calendar), now: now, calendar: calendar)
+        Freshness.daysLeft(eatBy: eatBy, now: now, calendar: calendar)
     }
 
     func derivedPortionsLeft() -> Int {

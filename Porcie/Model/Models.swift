@@ -46,8 +46,8 @@ final class Dish {
     var portionsLeft: Int = 0
     var portionsEaten: Int = 0
     var gramsPerPortionExact: Double = 0
-    /// Start of the cook day.
-    var cookedDate: Date = Date()
+    /// Cook day as a civil date `yyyymmdd` (e.g. 20261208), so a time-zone change never moves it.
+    var cookedDay: Int = 0
     var shelfLifeDays: Int = 5
     var archivedAt: Date?
     var createdAt: Date = Date()
@@ -111,7 +111,7 @@ extension Dish {
         portionsEaten = s.portionsEaten
         portionsLeft = s.portionsLeft
         gramsPerPortionExact = s.gramsPerPortionExact
-        cookedDate = s.cookedDate
+        cookedDay = s.cookedDate.yyyymmdd
         shelfLifeDays = s.shelfLifeDays
         archivedAt = s.archivedAt
         recalcDate = s.lastRecalc?.date
@@ -124,12 +124,17 @@ extension Dish {
     var gramsPerPortion: Int { PortionMath.roundedGrams(gramsPerPortionExact) }
     var hasRecalc: Bool { recalcDate != nil }
 
-    func eatBy(calendar: Calendar = .current) -> Date {
-        Freshness.eatBy(cookedDate: cookedDate, shelfLifeDays: shelfLifeDays, calendar: calendar)
+    /// Cook day; falls back to the creation day if the stored value is not a valid date.
+    var cookedDate: CivilDate {
+        CivilDate(yyyymmdd: cookedDay) ?? CivilDate(createdAt, calendar: .current)
+    }
+
+    var eatBy: CivilDate {
+        Freshness.eatBy(cookedDay: cookedDate, shelfLifeDays: shelfLifeDays)
     }
 
     func daysLeft(now: Date, calendar: Calendar = .current) -> Int {
-        Freshness.daysLeft(eatBy: eatBy(calendar: calendar), now: now, calendar: calendar)
+        Freshness.daysLeft(eatBy: eatBy, now: now, calendar: calendar)
     }
 
     /// History rows, newest first (the internal `.archived` marker is not shown).

@@ -15,7 +15,7 @@ final class DishStateTests: XCTestCase {
         XCTAssertEqual(d.portionsEaten, 0)
         XCTAssertFalse(d.isArchived)
         // cooked Sat 5 Dec + 5 days (day 1 = cook day) → Wed 9 Dec
-        XCTAssertEqual(d.eatBy(calendar: T.cal), T.cal.startOfDay(for: T.date(2026, 12, 9)))
+        XCTAssertEqual(d.eatBy, T.day(2026, 12, 9))
         XCTAssertEqual(d.daysLeft(now: T.today, calendar: T.cal), 1)
     }
 
@@ -258,11 +258,11 @@ final class DishStateTests: XCTestCase {
     func testRestoreDerivesPortionsLeft() {
         let r = RecalcRecord(date: T.today, grossGrams: 860, portionsLeft: 2, gramsPerPortionExact: 220)
         let d = DishState(name: "x", containerName: "y", tareGrams: 420, grossGrams: 1340, portionsTotal: 4,
-                          portionsEaten: 3, gramsPerPortionExact: 220, cookedDate: T.today, shelfLifeDays: 5,
+                          portionsEaten: 3, gramsPerPortionExact: 220, cookedDate: T.day(2026, 12, 8), shelfLifeDays: 5,
                           archivedAt: nil, lastRecalc: r, eatenSinceRecalc: 1)
         XCTAssertEqual(d.portionsLeft, 1)
         let plain = DishState(name: "x", containerName: "y", tareGrams: 420, grossGrams: 1340, portionsTotal: 4,
-                              portionsEaten: 6, gramsPerPortionExact: 230, cookedDate: T.today, shelfLifeDays: 5,
+                              portionsEaten: 6, gramsPerPortionExact: 230, cookedDate: T.day(2026, 12, 8), shelfLifeDays: 5,
                               archivedAt: nil, lastRecalc: nil, eatenSinceRecalc: 0)
         XCTAssertEqual(plain.portionsLeft, 0, "never below 0")
     }
@@ -270,7 +270,7 @@ final class DishStateTests: XCTestCase {
 
 final class ValidationAndHelperTests: XCTestCase {
     private func draft(name: String = "Ryža", gross: Int? = 800, portions: Int? = 4, tare: Int? = 180,
-                       cooked: Date = T.today, shelf: Int = 5) -> DishDraft {
+                       cooked: CivilDate = T.day(2026, 12, 8), shelf: Int = 5) -> DishDraft {
         DishDraft(name: name, containerName: tare == nil ? nil : "Malá okrúhla", tareGrams: tare,
                   grossGrams: gross, portionsTotal: portions, cookedDate: cooked, shelfLifeDays: shelf)
     }
@@ -279,7 +279,7 @@ final class ValidationAndHelperTests: XCTestCase {
         let r = DishValidation.validate(draft(name: "  Ryža  "), now: T.today, calendar: T.cal)
         let input = try r.get()
         XCTAssertEqual(input.name, "Ryža")
-        XCTAssertEqual(input.cookedDate, T.cal.startOfDay(for: T.today))
+        XCTAssertEqual(input.cookedDate, T.day(2026, 12, 8))
     }
 
     func testPortionsNeverPrefilledMeansInvalid() {
@@ -301,7 +301,7 @@ final class ValidationAndHelperTests: XCTestCase {
     }
 
     func testNameContainerDateShelfRules() {
-        let errs = DishValidation.errors(draft(name: "   ", tare: nil, cooked: T.date(2026, 12, 9), shelf: 11),
+        let errs = DishValidation.errors(draft(name: "   ", tare: nil, cooked: T.day(2026, 12, 9), shelf: 11),
                                          now: T.today, calendar: T.cal)
         XCTAssertEqual(errs[.name], .nameEmpty)
         XCTAssertEqual(errs[.container], .containerMissing)

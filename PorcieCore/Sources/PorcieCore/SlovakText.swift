@@ -35,43 +35,42 @@ public enum SlovakText {
     // MARK: Freshness texts
 
     /// Meta line on Prehľad (SPEC §3).
-    public static func homeEatBy(daysLeft: Int, eatBy: Date, calendar: Calendar) -> String {
+    public static func homeEatBy(daysLeft: Int, eatBy: CivilDate) -> String {
         switch daysLeft {
         case ..<0: return "po dátume " + daysCount(-daysLeft)
         case 0: return "zjesť dnes"
         case 1: return "zjesť zajtra"
-        case 2...6: return "zjesť do " + SKFormat.weekdayGenitive(eatBy, calendar: calendar)
-        default: return "zjesť do " + SKFormat.shortDate(eatBy, calendar: calendar)
+        case 2...6: return "zjesť do " + SKFormat.weekdayGenitive(eatBy)
+        default: return "zjesť do " + SKFormat.shortDate(eatBy)
         }
     }
 
     /// Detail "ZJESŤ DO" cell: big value + small subtitle.
     /// e.g. (`štvrtka`, `10. 12. · ešte 2 dni`), (`dnes`, `8. 12.`), (`po dátume`, `od 11. 12.`).
-    public static func detailEatBy(daysLeft: Int, eatBy: Date, calendar: Calendar) -> (value: String, subtitle: String) {
-        let date = SKFormat.shortDate(eatBy, calendar: calendar)
+    public static func detailEatBy(daysLeft: Int, eatBy: CivilDate) -> (value: String, subtitle: String) {
+        let date = SKFormat.shortDate(eatBy)
         switch daysLeft {
         case ..<0:
-            let dayAfter = calendar.date(byAdding: .day, value: 1, to: eatBy) ?? eatBy
-            return ("po dátume", "od " + SKFormat.shortDate(dayAfter, calendar: calendar))
+            return ("po dátume", "od " + SKFormat.shortDate(eatBy.adding(days: 1)))
         case 0:
             return ("dnes", date)
         case 1:
             return ("zajtra", date + " · ešte " + daysCount(1))
         case 2...6:
-            return (SKFormat.weekdayGenitive(eatBy, calendar: calendar), date + " · ešte " + daysCount(daysLeft))
+            return (SKFormat.weekdayGenitive(eatBy), date + " · ešte " + daysCount(daysLeft))
         default:
             return (date, "ešte " + daysCount(daysLeft))
         }
     }
 
     /// Footer under the shelf-life stepper: `Zjesť do nedele 13. 12.`
-    public static func formEatBy(daysLeft: Int, eatBy: Date, calendar: Calendar) -> String {
-        let date = SKFormat.shortDate(eatBy, calendar: calendar)
+    public static func formEatBy(daysLeft: Int, eatBy: CivilDate) -> String {
+        let date = SKFormat.shortDate(eatBy)
         switch daysLeft {
-        case ..<0: return "Už po dátume (od " + SKFormat.shortDate(calendar.date(byAdding: .day, value: 1, to: eatBy) ?? eatBy, calendar: calendar) + ")"
+        case ..<0: return "Už po dátume (od " + SKFormat.shortDate(eatBy.adding(days: 1)) + ")"
         case 0: return "Zjesť dnes " + date
         case 1: return "Zjesť zajtra " + date
-        default: return "Zjesť do " + SKFormat.weekdayGenitive(eatBy, calendar: calendar) + " " + date
+        default: return "Zjesť do " + SKFormat.weekdayGenitive(eatBy) + " " + date
         }
     }
 
@@ -144,6 +143,15 @@ public enum SlovakText {
         case 0: return "dnes"
         case -1: return "včera"
         default: return SKFormat.weekdayShort(date, calendar: calendar) + " " + SKFormat.shortDate(date, calendar: calendar)
+        }
+    }
+
+    /// Cook day in history: `dnes` · `včera` · `so 5. 12.` (civil date, time-zone independent).
+    public static func historyDay(_ day: CivilDate, today: CivilDate) -> String {
+        switch today.days(to: day) {
+        case 0: return "dnes"
+        case -1: return "včera"
+        default: return SKFormat.weekdayShort(day) + " " + SKFormat.shortDate(day)
         }
     }
 

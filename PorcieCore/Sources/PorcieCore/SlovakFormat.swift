@@ -53,6 +53,11 @@ public enum SKFormat {
         return "\(c.day ?? 0)." + nbsp + "\(c.month ?? 0)."
     }
 
+    /// `18. 12.` for a civil date (same in every time zone).
+    public static func shortDate(_ day: CivilDate) -> String {
+        "\(day.day)." + nbsp + "\(day.month)."
+    }
+
     /// `12:40` (24 h).
     public static func time(_ date: Date, calendar: Calendar) -> String {
         let c = calendar.dateComponents([.hour, .minute], from: date)
@@ -69,10 +74,20 @@ public enum SKFormat {
         return names[(w - 1 + 7) % 7]
     }
 
+    public static func weekdayGenitive(_ day: CivilDate) -> String {
+        let names = ["nedele", "pondelka", "utorka", "stredy", "štvrtka", "piatku", "soboty"]
+        return names[(day.weekday - 1 + 7) % 7]
+    }
+
     /// Short weekday for history rows: po, ut, st, št, pi, so, ne.
     public static func weekdayShort(_ date: Date, calendar: Calendar) -> String {
         let names = ["ne", "po", "ut", "st", "št", "pi", "so"]
         let w = calendar.component(.weekday, from: date)
         return names[(w - 1 + 7) % 7]
+    }
+
+    public static func weekdayShort(_ day: CivilDate) -> String {
+        let names = ["ne", "po", "ut", "st", "št", "pi", "so"]
+        return names[(day.weekday - 1 + 7) % 7]
     }
 }

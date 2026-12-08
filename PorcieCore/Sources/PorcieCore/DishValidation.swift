@@ -41,11 +41,12 @@ public struct DishDraft: Equatable, Sendable {
     public var tareGrams: Int?
     public var grossGrams: Int?
     public var portionsTotal: Int?
-    public var cookedDate: Date
+    /// The day picked in the form (a civil date, see `CivilDate`).
+    public var cookedDate: CivilDate
     public var shelfLifeDays: Int
 
     public init(name: String = "", containerName: String? = nil, tareGrams: Int? = nil, grossGrams: Int? = nil,
-                portionsTotal: Int? = nil, cookedDate: Date, shelfLifeDays: Int = Freshness.defaultShelfLifeDays) {
+                portionsTotal: Int? = nil, cookedDate: CivilDate, shelfLifeDays: Int = Freshness.defaultShelfLifeDays) {
         self.name = name
         self.containerName = containerName
         self.tareGrams = tareGrams
@@ -63,11 +64,11 @@ public struct DishInput: Equatable, Sendable {
     public var tareGrams: Int
     public var grossGrams: Int
     public var portionsTotal: Int
-    public var cookedDate: Date
+    public var cookedDate: CivilDate
     public var shelfLifeDays: Int
 
     public init(name: String, containerName: String, tareGrams: Int, grossGrams: Int, portionsTotal: Int,
-                cookedDate: Date, shelfLifeDays: Int) {
+                cookedDate: CivilDate, shelfLifeDays: Int) {
         self.name = name
         self.containerName = containerName
         self.tareGrams = tareGrams
@@ -109,7 +110,7 @@ public enum DishValidation {
             e[.portions] = .portionsTooFew
         }
 
-        if calendar.startOfDay(for: d.cookedDate) > calendar.startOfDay(for: now) { e[.cookedDate] = .cookedInFuture }
+        if d.cookedDate > CivilDate(now, calendar: calendar) { e[.cookedDate] = .cookedInFuture }
         if !Freshness.shelfLifeRange.contains(d.shelfLifeDays) { e[.shelfLife] = .shelfLifeOutOfRange }
         return e
     }
@@ -126,7 +127,7 @@ public enum DishValidation {
         }
         return .success(DishInput(name: trimmed(d.name), containerName: container, tareGrams: tare,
                                   grossGrams: gross, portionsTotal: portions,
-                                  cookedDate: calendar.startOfDay(for: d.cookedDate),
+                                  cookedDate: d.cookedDate,
                                   shelfLifeDays: d.shelfLifeDays))
     }
 }

@@ -12,11 +12,10 @@ struct PrehladView: View {
     @State private var saveFailed = false
 
     private var activeDishes: [Dish] {
-        let cal = Calendar.current
-        return dishes
+        dishes
             .filter { $0.archivedAt == nil }
             .sorted { a, b in
-                let ea = a.eatBy(calendar: cal), eb = b.eatBy(calendar: cal)
+                let ea = a.eatBy, eb = b.eatBy
                 if ea != eb { return ea < eb }
                 if a.cookedDate != b.cookedDate { return a.cookedDate < b.cookedDate }
                 return a.createdAt < b.createdAt
@@ -125,7 +124,7 @@ struct DishRow: View {
         let cal = Calendar.current
         let daysLeft = dish.daysLeft(now: now, calendar: cal)
         let urgency = Freshness.urgency(daysLeft: daysLeft)
-        let eatText = SlovakText.homeEatBy(daysLeft: daysLeft, eatBy: dish.eatBy(calendar: cal), calendar: cal)
+        let eatText = SlovakText.homeEatBy(daysLeft: daysLeft, eatBy: dish.eatBy)
         let grams = dish.gramsPerPortion
 
         HStack(alignment: .top, spacing: 14) {

@@ -24,7 +24,7 @@ struct DishFormView: View {
     @State private var selected: FoodContainer?
     @State private var grossText: String
     @State private var portionsText: String
-    @State private var cookedDate: Date
+    @State private var cookedDate: CivilDate
     @State private var shelfLife: Int
     /// Once Adam touches the stepper, typing a name no longer overrides it.
     @State private var shelfTouched: Bool
@@ -41,13 +41,13 @@ struct DishFormView: View {
         var containerID: UUID?
         var gross: String
         var portions: String
-        var cooked: Date
+        var cooked: CivilDate
         var shelf: Int
     }
 
     init(mode: Mode) {
         self.mode = mode
-        let today = Calendar.current.startOfDay(for: .now)
+        let today = CivilDate(.now, calendar: .current)
         switch mode {
         case .new:
             _name = State(initialValue: "")
@@ -124,10 +124,16 @@ struct DishFormView: View {
 
     private var cookedRange: ClosedRange<Date> {
         let cal = Calendar.current
-        let today = cal.startOfDay(for: .now)
-        var lower = cal.date(byAdding: .day, value: -14, to: today) ?? today
-        if let d = editingDish?.cookedDate, d < lower { lower = cal.startOfDay(for: d) }
-        return lower...today
+        let today = CivilDate(.now, calendar: cal)
+        var lower = today.adding(days: -14)
+        if let d = editingDish?.cookedDate, d < lower { lower = d }
+        return lower.date(in: cal)...today.date(in: cal)
+    }
+
+    /// The picker works with `Date`; the form keeps the picked civil day.
+    private var cookedBinding: Binding<Date> {
+        Binding(get: { cookedDate.date(in: .current) },
+                set: { cookedDate = CivilDate($0, calendar: .current) })
     }
 
     // MARK: Body
@@ -327,12 +333,11 @@ struct DishFormView: View {
     }
 
     private var shelfLifeSection: some View {
-        let cal = Calendar.current
-        let eatBy = Freshness.eatBy(cookedDate: cookedDate, shelfLifeDays: shelfLife, calendar: cal)
-        let daysLeft = Freshness.daysLeft(eatBy: eatBy, now: .now, calendar: cal)
+        let eatBy = Freshness.eatBy(cookedDay: cookedDate, shelfLifeDays: shelfLife)
+        let daysLeft = Freshness.daysLeft(eatBy: eatBy, now: .now, calendar: .current)
         let shelfBinding = Binding<Int>(get: { shelfLife }, set: { shelfLife = $0; shelfTouched = true })
         return Section {
-            DatePicker("Uvarené", selection: $cookedDate, in: cookedRange, displayedComponents: .date)
+            DatePicker("Uvarené", selection: cookedBinding, in: cookedRange, displayedComponents: .date)
             Stepper(value: shelfBinding, in: Freshness.shelfLifeRange) {
                 Text(SlovakText.shelfLifeLabel(shelfLife))
                     .monospacedDigit()
@@ -340,7 +345,7 @@ struct DishFormView: View {
         } header: {
             Text("Trvanlivosť")
         } footer: {
-            Text(SlovakText.formEatBy(daysLeft: daysLeft, eatBy: eatBy, calendar: cal))
+            Text(SlovakText.formEatBy(daysLeft: daysLeft, eatBy: eatBy))
         }
     }
 

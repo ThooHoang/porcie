@@ -98,7 +98,7 @@ struct DetailView: View {
         let cal = Calendar.current
         let daysLeft = dish.daysLeft(now: router.now, calendar: cal)
         let urgency = Freshness.urgency(daysLeft: daysLeft)
-        let eatBy = SlovakText.detailEatBy(daysLeft: daysLeft, eatBy: dish.eatBy(calendar: cal), calendar: cal)
+        let eatBy = SlovakText.detailEatBy(daysLeft: daysLeft, eatBy: dish.eatBy)
         let grams = dish.gramsPerPortion
 
         return VStack(alignment: .leading, spacing: 14) {
@@ -232,7 +232,7 @@ struct HistoryRow: View {
             if let o = event.oldGrams, let n = event.grams, o != n { change = SlovakText.recalcChange(old: o, new: n) }
             return Parts(symbol: "pencil", color: .gray, title: "Upravené", subtitle: stamp, trailing: change)
         case .cooked:
-            let day = SlovakText.historyDay(dish.cookedDate, now: now, calendar: cal)
+            let day = SlovakText.historyDay(dish.cookedDate, today: CivilDate(now, calendar: cal))
             return Parts(symbol: "frying.pan", color: .orange, title: "Uvarené · \(dish.containerName)",
                          subtitle: day + " · " + SlovakText.grossWithContainer(dish.grossGrams),
                          trailing: "\(dish.portionsTotal) ×")
