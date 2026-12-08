@@ -1,4 +1,5 @@
-# Xcode / XcodeGen (project is generated from project.yml)
+# Xcode / XcodeGen (project and Info.plist are generated from project.yml)
+Porcie/Info.plist
 *.xcodeproj/
 *.xcworkspace/
 xcuserdata/

@@ -1,0 +1,180 @@
+name: Release
+
+# Runs on maintainer-controlled tags (see the release ruleset in README.md).
+# Builds the unsigned IPA, publishes it, then adds it to the SideStore feed on main.
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  XCODE_VERSION: "26.6"
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      build: ${{ steps.v.outputs.build }}
+      artifact: ${{ steps.v.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Read version from tag
+        id: v
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "Tag must look like v1.2.3, got $GITHUB_REF_NAME" >&2; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "artifact=Porcie-ipa-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+      - name: Select Xcode ${{ env.XCODE_VERSION }}
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Unit tests – PorcieCore
+        run: swift test --package-path PorcieCore
+
+      - name: Build unsigned Porcie.ipa
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          BUILD: ${{ steps.v.outputs.build }}
+        run: scripts/build_ipa.sh "$VERSION" "$BUILD"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.v.outputs.artifact }}
+          path: Porcie.ipa
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      # Treat the tagged build's artifact as data; only run the feed helper from main.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: ${{ runner.temp }}/porcie-built
+
+      - name: Publish Porcie.ipa
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ needs.build.outputs.build }}
+        run: |
+          asset="$RUNNER_TEMP/porcie-built/Porcie.ipa"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/Porcie.ipa"
+          # Only a successful lookup can establish absence. Do not mask API errors as a missing release.
+          release_id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -s -er --arg tag "$GITHUB_REF_NAME" '
+              if length == 0 or any(.[]; type != "array") then error("invalid releases response") else
+                [.[][] | select(.tag_name == $tag)] |
+                if length == 0 then ""
+                elif length == 1 and .[0].draft == false and (.[0].id | type == "number") then .[0].id
+                else error("expected one published release for the tag") end
+              end')
+          asset_count=0
+          if [[ -n "$release_id" ]]; then
+            asset_count=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?per_page=100" |
+              jq -s -e 'if length == 0 or any(.[]; type != "array") then error("invalid assets response")
+                        else [.[][] | select(.name == "Porcie.ipa")] | length end')
+          fi
+          if [[ "$asset_count" == 0 ]]; then
+            test -s "$asset"
+            # Validate before publishing: repair reruns never replace a file at this URL.
+            python3 -I scripts/source_tool.py update apps.json --ipa "$asset" \
+              --version "$VERSION" --build "$BUILD" --url "$url" --out "$RUNNER_TEMP/porcie-preflight.json"
+            if [[ -n "$release_id" ]]; then
+              gh release upload "$GITHUB_REF_NAME" "$asset" --repo "$GITHUB_REPOSITORY"
+            else
+              gh release create "$GITHUB_REF_NAME" "$asset" \
+                --repo "$GITHUB_REPOSITORY" --verify-tag \
+                --title "Porcie $VERSION" \
+                --notes "Unsigned IPA for SideStore. Add the source https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/apps.json in SideStore, or install Porcie.ipa directly."
+            fi
+          elif [[ "$asset_count" == 1 ]]; then
+            echo 'Reusing the published Porcie.ipa.'
+          else
+            echo 'Expected at most one Porcie.ipa release asset.' >&2
+            exit 1
+          fi
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --pattern Porcie.ipa --output "$RUNNER_TEMP/porcie-published.ipa"
+          published_at=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --json publishedAt --jq '.publishedAt')
+          if [[ ! "$published_at" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T ]]; then
+            echo 'The release must be published before updating the feed.' >&2
+            exit 1
+          fi
+          echo "date=${published_at%%T*}" >> "$GITHUB_OUTPUT"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Add version to apps.json on main
+        env:
+          RELEASE_DATE: ${{ steps.release.outputs.date }}
+          RELEASE_URL: ${{ steps.release.outputs.url }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          LC_ALL: C
+        run: |
+          push_log="$RUNNER_TEMP/porcie-push.log"
+          for attempt in 1 2 3 4; do
+            git fetch --no-tags origin refs/heads/main
+            git checkout --detach FETCH_HEAD
+            python3 -I scripts/source_tool.py update apps.json --ipa "$RUNNER_TEMP/porcie-published.ipa" \
+              --version "$VERSION" --url "$RELEASE_URL" --date "$RELEASE_DATE" --notes "Porcie $VERSION"
+            python3 -I scripts/source_tool.py validate apps.json --require-version
+            if git diff --quiet -- apps.json; then
+              echo 'SideStore feed is already up to date.'
+              exit 0
+            fi
+            git add apps.json
+            git commit -m "apps.json: Porcie $VERSION"
+            if git push --porcelain origin HEAD:refs/heads/main >"$push_log" 2>&1; then
+              cat "$push_log"
+              exit 0
+            fi
+            cat "$push_log" >&2
+            # Only retry a concurrent update, not branch protection or other push failures.
+            if ! grep -Eq '\[rejected\][[:space:]]+\((fetch first|non-fast-forward)\)' "$push_log"; then
+              echo 'Feed push failed; check the main branch rules.' >&2
+              exit 1
+            fi
+            if [[ "$attempt" == 4 ]]; then
+              echo 'Feed push still conflicted after three retries.' >&2
+              exit 1
+            fi
+          done
