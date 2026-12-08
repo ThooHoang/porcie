@@ -38,7 +38,9 @@ There is no Mac in the loop: GitHub Actions (`macos-26` runner, Xcode 26.6 pinne
 
 Push a tag like `v1.0.0`. `release.yml` builds the IPA with that version, creates a GitHub Release with `Porcie.ipa` and adds the version to `apps.json` on `main`, so SideStore sees the update. Until the first release, `apps.json` has no versions yet.
 
-Before enabling releases, configure a GitHub tag ruleset for `v*` that restricts tag creation, updates and deletion to trusted maintainers. A tag controls the workflow version, so only tag reviewed commits. The publishing job needs permission to push the feed commit to `main` and replace the release asset on reruns. If `main` requires PRs, submit the generated `apps.json` update via a PR instead of bypassing protection.
+Rerunning a release can repair the feed without changing the existing `Porcie.ipa` at its download URL. The workflow uploads only if the release is missing that asset. It then downloads the published IPA and uses its actual build number and size, plus the release's publication date, to update the feed. A GitHub API error stops publication rather than being treated as a missing release or asset. To publish different bytes, use a new version tag.
+
+Before enabling releases, configure a GitHub tag ruleset for `v*` that restricts tag creation, updates and deletion to trusted maintainers. A tag controls the workflow version, so only tag reviewed commits from `main`. The publishing job needs permission to create the release, upload a missing asset, and push the feed commit to `main`. If `main` requires PRs, submit the generated `apps.json` update via a PR instead of bypassing protection.
 
 ## Rules that are not obvious
 

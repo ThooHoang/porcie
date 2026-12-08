@@ -4,10 +4,11 @@
 Format: https://faq.altstore.io/developers/make-a-source
 
   validate  apps.json [--require-version]          check required keys and types
-  update    apps.json --ipa Porcie.ipa --version 1.0.0 --build 7 \
+  update    apps.json --ipa Porcie.ipa --version 1.0.0 [--build 7] \
             --url https://.../Porcie.ipa [--date YYYY-MM-DD] [--notes "..."]
             add/replace a version entry using facts read from the IPA itself
             (bundle id, version, build, privacy usage descriptions, file size).
+            Supply --build to also check an expected build number.
 """
 import argparse
 import datetime as dt
@@ -110,15 +111,18 @@ def update(source, ipa_path, version, build, url, date, notes):
         raise SystemExit(f"bundle id mismatch: IPA {info.get('CFBundleIdentifier')} vs source {app['bundleIdentifier']}")
     if info.get("CFBundleShortVersionString") != version:
         raise SystemExit(f"version mismatch: IPA {info.get('CFBundleShortVersionString')} vs {version}")
-    if str(info.get("CFBundleVersion")) != str(build):
-        raise SystemExit(f"build mismatch: IPA {info.get('CFBundleVersion')} vs {build}")
+    ipa_build = info.get("CFBundleVersion")
+    if not isinstance(ipa_build, str) or not ipa_build.strip():
+        raise SystemExit("IPA CFBundleVersion must be a non-empty string")
+    if build is not None and ipa_build != str(build):
+        raise SystemExit(f"build mismatch: IPA {ipa_build} vs {build}")
     if has_extensions:
         raise SystemExit("IPA contains app extensions (PlugIns/); free Apple ID sideloading must stay extension-free")
     privacy = {k: v for k, v in sorted(info.items()) if k.startswith("NS") and k.endswith("UsageDescription")}
     app["appPermissions"] = {"entitlements": app.get("appPermissions", {}).get("entitlements", []), "privacy": privacy}
     entry = {
         "version": version,
-        "buildVersion": str(build),
+        "buildVersion": ipa_build,
         "date": date,
         "localizedDescription": notes,
         "downloadURL": url,
@@ -143,7 +147,7 @@ def main(argv=None):
     u.add_argument("source")
     u.add_argument("--ipa", required=True)
     u.add_argument("--version", required=True)
-    u.add_argument("--build", required=True)
+    u.add_argument("--build", help="expected CFBundleVersion (optional)")
     u.add_argument("--url", required=True)
     u.add_argument("--date", default=dt.date.today().isoformat())
     u.add_argument("--notes", default="")
@@ -173,7 +177,7 @@ def main(argv=None):
     with open(out, "w", encoding="utf-8") as f:
         json.dump(source, f, ensure_ascii=False, indent=2)
         f.write("\n")
-    print(f"OK: wrote {out} with version {a.version} ({a.build})")
+    print(f"OK: wrote {out} with version {a.version}")
     return 0
 
 
