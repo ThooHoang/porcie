@@ -32,6 +32,9 @@ struct DishFormView: View {
     @State private var showDiscard = false
     @State private var showNewContainer = false
     @State private var saveFailed = false
+    /// Edit only: `false` = keep the dish's saved container snapshot (name + tare);
+    /// `true` once Adam taps a container, which then uses that container's current tare.
+    @State private var containerPicked = false
     @FocusState private var focus: Focus?
 
     private let initial: Snapshot
@@ -39,6 +42,7 @@ struct DishFormView: View {
     private struct Snapshot: Equatable {
         var name: String
         var containerID: UUID?
+        var containerPicked: Bool
         var gross: String
         var portions: String
         var cooked: CivilDate
@@ -57,7 +61,7 @@ struct DishFormView: View {
             _cookedDate = State(initialValue: today)
             _shelfLife = State(initialValue: Freshness.defaultShelfLifeDays)
             _shelfTouched = State(initialValue: false)
-            initial = Snapshot(name: "", containerID: nil, gross: "", portions: "", cooked: today,
+            initial = Snapshot(name: "", containerID: nil, containerPicked: false, gross: "", portions: "", cooked: today,
                                shelf: Freshness.defaultShelfLifeDays)
         case .edit(let dish):
             _name = State(initialValue: dish.name)
@@ -67,7 +71,8 @@ struct DishFormView: View {
             _cookedDate = State(initialValue: dish.cookedDate)
             _shelfLife = State(initialValue: dish.shelfLifeDays)
             _shelfTouched = State(initialValue: true)
-            initial = Snapshot(name: dish.name, containerID: dish.container?.uid, gross: String(dish.grossGrams),
+            initial = Snapshot(name: dish.name, containerID: dish.container?.uid, containerPicked: false,
+                               gross: String(dish.grossGrams),
                                portions: String(dish.portionsTotal), cooked: dish.cookedDate, shelf: dish.shelfLifeDays)
         }
     }
@@ -81,8 +86,22 @@ struct DishFormView: View {
 
     private var isEdit: Bool { editingDish != nil }
 
+    /// Container name + tare used for validation, preview and save.
+    /// Editing: the dish's snapshot until Adam explicitly picks a container.
+    private var effectiveContainer: (name: String, tare: Int)? {
+        if let dish = editingDish, !containerPicked { return (dish.containerName, dish.tareGrams) }
+        guard let selected else { return nil }
+        return (selected.name, selected.tareGrams)
+    }
+
+    private func pick(_ c: FoodContainer) {
+        selected = c
+        containerPicked = true
+        touched.insert(.container)
+    }
+
     private var draft: DishDraft {
-        DishDraft(name: name, containerName: selected?.name, tareGrams: selected?.tareGrams,
+        DishDraft(name: name, containerName: effectiveContainer?.name, tareGrams: effectiveContainer?.tare,
                   grossGrams: NumberInput.value(grossText), portionsTotal: NumberInput.value(portionsText),
                   cookedDate: cookedDate, shelfLifeDays: shelfLife)
     }
@@ -94,7 +113,8 @@ struct DishFormView: View {
     private var isValid: Bool { errors.isEmpty }
 
     private var isDirty: Bool {
-        Snapshot(name: name, containerID: selected?.uid, gross: grossText, portions: portionsText,
+        Snapshot(name: name, containerID: selected?.uid, containerPicked: containerPicked, gross: grossText,
+                 portions: portionsText,
                  cooked: cookedDate, shelf: shelfLife) != initial
     }
 
@@ -104,13 +124,13 @@ struct DishFormView: View {
     }
 
     private var resultGrams: Int? {
-        guard let tare = selected?.tareGrams, let g = NumberInput.value(grossText),
+        guard let tare = effectiveContainer?.tare, let g = NumberInput.value(grossText),
               let p = NumberInput.value(portionsText), PortionMath.portionsRange.contains(p) else { return nil }
         return PortionMath.gramsPerPortion(grossGrams: g, tareGrams: tare, portions: p)
     }
 
     private var formula: String? {
-        guard resultGrams != nil, let tare = selected?.tareGrams, let g = NumberInput.value(grossText),
+        guard resultGrams != nil, let tare = effectiveContainer?.tare, let g = NumberInput.value(grossText),
               let p = NumberInput.value(portionsText) else { return nil }
         return PortionMath.formula(grossGrams: g, tareGrams: tare, portions: p)
     }
@@ -189,8 +209,7 @@ struct DishFormView: View {
             }
             .sheet(isPresented: $showNewContainer) {
                 ContainerFormView(mode: .new) { created in
-                    selected = created
-                    touched.insert(.container)
+                    pick(created)
                 }
             }
             .saveErrorAlert(isPresented: $saveFailed)
@@ -230,8 +249,9 @@ struct DishFormView: View {
         let isSelected = ShelfLifeMemory.key(for: use.name) == ShelfLifeMemory.key(for: name)
         let action: () -> Void = {
             name = use.name
-            if let key = use.containerKey, let c = containers.first(where: { $0.uid.uuidString == key }) {
-                selected = c
+            if let key = use.containerKey, let c = containers.first(where: { $0.uid.uuidString == key }),
+               c.uid != selected?.uid {
+                pick(c)
             }
             shelfLife = ShelfLifeStore.load().days(for: use.name)
         }
@@ -254,8 +274,7 @@ struct DishFormView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
                 ForEach(containers) { c in
                     Button {
-                        selected = c
-                        touched.insert(.container)
+                        pick(c)
                     } label: {
                         ContainerTile(container: c, isSelected: selected?.uid == c.uid)
                     }
@@ -275,7 +294,13 @@ struct DishFormView: View {
         } header: {
             Text("Dóza")
         } footer: {
-            if let e = visibleError(.container) { ErrorText(message: e.message) }
+            VStack(alignment: .leading, spacing: 4) {
+                if let e = visibleError(.container) { ErrorText(message: e.message) }
+                if let dish = editingDish, !containerPicked,
+                   dish.container?.tareGrams != dish.tareGrams || dish.container?.name != dish.containerName {
+                    Text("Počíta sa s dózou, ako bola pri uložení jedla: \(dish.containerName) · \(SKFormat.grams(dish.tareGrams)). Ťukni na dózu, ak chceš jej novú váhu.")
+                }
+            }
         }
     }
 
@@ -353,14 +378,15 @@ struct DishFormView: View {
 
     private func save() {
         touched = Set(DishField.allCases)
-        guard case .success(let input) = DishValidation.validate(draft, now: .now, calendar: .current),
-              let container = selected else { return }
+        guard case .success(let input) = DishValidation.validate(draft, now: .now, calendar: .current) else { return }
         do {
             switch mode {
             case .new:
+                guard let container = selected else { return }
                 try DishActions.create(input, container: container, context: context)
             case .edit(let dish):
-                try DishActions.edit(dish, input: input, container: container, context: context)
+                // No container picked: keep the dish's link and snapshot as they are.
+                try DishActions.edit(dish, input: input, container: containerPicked ? selected : nil, context: context)
             }
         } catch {
             saveFailed = true // keep the form open with everything Adam typed

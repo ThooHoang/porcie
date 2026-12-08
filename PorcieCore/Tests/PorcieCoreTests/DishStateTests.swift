@@ -226,6 +226,20 @@ final class DishStateTests: XCTestCase {
         XCTAssertFalse(out.archived)
     }
 
+    func testNameOnlyEditWithSnapshotKeepsPortion() throws {
+        // The edit form sends the dish's saved snapshot (420 g) even if the library tare changed since.
+        var d = newDish()
+        _ = try d.eat(at: T.today)
+        var input = T.input(name: "Bolognese")
+        input.containerName = d.containerName
+        input.tareGrams = d.tareGrams
+        _ = try d.applyEdit(input, at: T.today)
+        XCTAssertEqual(d.name, "Bolognese")
+        XCTAssertEqual(d.tareGrams, 420)
+        XCTAssertEqual(d.gramsPerPortion, 230, "a name-only edit never changes the portion")
+        XCTAssertEqual(d.portionsLeft, 3)
+    }
+
     func testEditContainerChangesTare() throws {
         var d = newDish()
         var input = T.input(tare: 180)

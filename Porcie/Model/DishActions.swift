@@ -47,13 +47,14 @@ enum DishActions {
     }
 
     @discardableResult
-    static func edit(_ dish: Dish, input: DishInput, container: FoodContainer, context: ModelContext,
+    /// `container == nil` keeps the dish's container link (its name + tare snapshot come from `input`).
+    static func edit(_ dish: Dish, input: DishInput, container: FoodContainer?, context: ModelContext,
                      now: Date = .now) throws -> EditOutcome? {
         var state = dish.state
         let old = state.gramsPerPortion
         guard let outcome = try? state.applyEdit(input, at: now) else { return nil }
         dish.apply(state)
-        dish.container = container
+        if let container { dish.container = container }
         _ = log(.edited, on: dish, at: now, grams: state.gramsPerPortion, oldGrams: old, context: context)
         if outcome.archived { _ = log(.archived, on: dish, at: now, context: context) }
         try commit(context)
