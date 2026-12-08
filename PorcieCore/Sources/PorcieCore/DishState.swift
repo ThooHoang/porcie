@@ -4,6 +4,7 @@ import Foundation
 public struct RecalcRecord: Equatable, Sendable {
     public var date: Date
     public var grossGrams: Int
+    /// Effective count baseline; edits and undo can cap it without changing the weighed grams.
     public var portionsLeft: Int
     public var gramsPerPortionExact: Double
     /// 1 for the first recalculation of the dish, 2 for the second, … (0 = no recalculation).
@@ -76,8 +77,8 @@ public struct EditOutcome: Equatable, Sendable {
 ///   Without a recalculation the portion size is recomputed from the edited original entry.
 ///   With a recalculation the latest recalc portion size is kept (the form says so).
 ///   Eaten portions are never forgotten; if they now cover all portions the dish is archived.
-///   If the edit lowers the total below the recalc baseline, the baseline is lowered to
-///   `newTotal + eatenSinceRecalc`, so the next eat always subtracts exactly one.
+///   Edit and post-recalc undo cap the effective baseline at `portionsTotal + eatenSinceRecalc`,
+///   so the next eat always subtracts exactly one.
 public struct DishState: Equatable, Sendable {
     public var name: String
     public var containerName: String
@@ -163,6 +164,13 @@ public struct DishState: Equatable, Sendable {
         portionsLeft = derivedPortionsLeft()
     }
 
+    private mutating func capRecalcBaseline() {
+        guard var recalc = lastRecalc, recalc.portionsLeft - eatenSinceRecalc > portionsTotal else { return }
+        // Change only the effective count baseline, not the weigh-in date, weight, size or sequence.
+        recalc.portionsLeft = portionsTotal + eatenSinceRecalc
+        lastRecalc = recalc
+    }
+
     // MARK: Actions
 
     /// "Zjedol som porciu".
@@ -192,6 +200,7 @@ public struct DishState: Equatable, Sendable {
         portionsEaten -= 1
         if let r = lastRecalc, eventSequence == r.sequence, eatenSinceRecalc > 0 {
             eatenSinceRecalc -= 1
+            capRecalcBaseline()
         }
         refresh()
         // Only an automatic "last portion" archive is reopened. A manual "Hotovo" or an edit
@@ -253,13 +262,7 @@ public struct DishState: Equatable, Sendable {
             gramsPerPortionExact = PortionMath.exactGramsPerPortion(
                 grossGrams: grossGrams, tareGrams: tareGrams, portions: portionsTotal) ?? gramsPerPortionExact
         }
-        if var r = lastRecalc, r.portionsLeft - eatenSinceRecalc > portionsTotal {
-            // The edit lowered the total below what the re-weigh left. Lower the baseline so the
-            // count shows `portionsTotal` and every later eat subtracts exactly one.
-            // The recorded weigh-in (date, grams, portion size) stays as it was.
-            r.portionsLeft = portionsTotal + eatenSinceRecalc
-            lastRecalc = r
-        }
+        capRecalcBaseline()
         refresh()
         var archivedNow = false
         if portionsLeft == 0 {

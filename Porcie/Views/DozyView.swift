@@ -223,7 +223,7 @@ struct ContainerFormView: View {
                     if photoImport != nil {
                         ProgressView("Načítava sa fotka…")
                     } else if photoImportFailed {
-                        ErrorText(message: "Fotku sa nepodarilo načítať. Vyber ju znova alebo skús inú.")
+                        ErrorText(message: "Fotku sa nepodarilo načítať. Skús to znova alebo vyber inú.")
                     } else {
                         Text("Odfoť dózu zhora, nech ju spoznáš aj v chladničke.")
                     }
@@ -283,9 +283,12 @@ struct ContainerFormView: View {
             }
             .fullScreenCover(isPresented: $showCamera) {
                 CameraPicker { image in
+                    // Invalidate any pending library import before accepting this newer capture.
+                    photoSelection.wrappedValue = nil
                     if let small = ImageDownscaler.jpeg(from: image) {
-                        photoSelection.wrappedValue = nil
                         photo = small
+                    } else {
+                        photoImportFailed = true
                     }
                 }
                 .ignoresSafeArea()

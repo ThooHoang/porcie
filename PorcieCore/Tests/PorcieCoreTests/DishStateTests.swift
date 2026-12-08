@@ -339,6 +339,32 @@ final class DishStateTests: XCTestCase {
         XCTAssertEqual(d.portionsEaten, 0)
     }
 
+    func testEatAfterUndoAtEditedTotalDecrementsImmediately() throws {
+        var d = newDish()
+        let weighedAt = T.date(2026, 12, 7, 18, 0)
+        _ = try d.recalculate(grossGrams: 1200, portionsLeft: 4, at: weighedAt)
+        let first = try d.eat(at: T.date(2026, 12, 8, 12, 0))
+        let second = try d.eat(at: T.date(2026, 12, 8, 13, 0))
+        let edit = try d.applyEdit(T.input(portions: 3), at: T.date(2026, 12, 8, 14, 0))
+        XCTAssertEqual(edit.portionsLeft, 2)
+
+        XCTAssertFalse(d.undoEat(recalcSequence: second.recalcSequence))
+        XCTAssertEqual(d.portionsLeft, 3)
+        XCTAssertFalse(d.undoEat(recalcSequence: first.recalcSequence))
+        XCTAssertEqual(d.portionsLeft, 3, "undo cannot exceed the edited total")
+        XCTAssertEqual(d.portionsEaten, 0)
+        XCTAssertEqual(d.eatenSinceRecalc, 0)
+        XCTAssertEqual(d.lastRecalc?.date, weighedAt)
+        XCTAssertEqual(d.lastRecalc?.grossGrams, 1200)
+        XCTAssertEqual(d.lastRecalc?.gramsPerPortionExact, 195)
+
+        let next = try d.eat(at: T.date(2026, 12, 8, 15, 0))
+        XCTAssertEqual(next.portionsLeft, 2, "the first eat after undo must decrement the visible count")
+        XCTAssertEqual(next.grams, 195)
+        XCTAssertEqual(next.recalcSequence, first.recalcSequence)
+        XCTAssertFalse(next.archived)
+    }
+
     func testRecalcAfterEdit() throws {
         var d = newDish()
         _ = try d.applyEdit(T.input(tare: 400), at: T.today) // (1340 − 400) / 4 = 235
