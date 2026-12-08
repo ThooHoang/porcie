@@ -25,6 +25,7 @@ struct PrehladView: View {
     var body: some View {
         @Bindable var router = router
         let active = activeDishes
+        let finishedCount = dishes.filter { $0.archivedAt != nil }.count
         List {
             ForEach(active) { dish in
                 Section {
@@ -50,6 +51,14 @@ struct PrehladView: View {
                             .contentShape(Rectangle())
                     }
                     .foregroundStyle(Color.accentColor)
+                }
+            }
+            if finishedCount > 0 {
+                Section {
+                    NavigationLink(value: Route.zjedene) {
+                        Label("Zjedené", systemImage: "checkmark.circle")
+                    }
+                    .badge(finishedCount)
                 }
             }
         }
@@ -78,6 +87,11 @@ struct PrehladView: View {
                         .buttonStyle(.borderedProminent)
                         .buttonBorderShape(.capsule)
                         .foregroundStyle(Color.porcieOnAccent)
+                    if finishedCount > 0 {
+                        NavigationLink(value: Route.zjedene) {
+                            Label("Zjedené", systemImage: "checkmark.circle")
+                        }
+                    }
                 }
             }
         }

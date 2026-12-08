@@ -66,6 +66,53 @@ final class DishStateTests: XCTestCase {
         XCTAssertEqual(d.archivedAt, T.today) // first archive date is kept
     }
 
+    func testArchiveReasons() throws {
+        var a = newDish(portions: 1)
+        _ = try a.eat(at: T.today)
+        XCTAssertEqual(a.archiveReason, .lastPortion)
+
+        var m = newDish()
+        m.archive(at: T.today)
+        XCTAssertEqual(m.archiveReason, .manual)
+
+        var e = newDish()
+        _ = try e.eat(at: T.today)
+        _ = try e.applyEdit(T.input(portions: 1), at: T.today)
+        XCTAssertEqual(e.archiveReason, .edited)
+    }
+
+    func testUndoDoesNotReopenManualArchive() throws {
+        // Eat a non-final portion, tap "Hotovo, zjedené" while the banner is visible, then "Späť".
+        var d = newDish()
+        let out = try d.eat(at: T.today)
+        XCTAssertFalse(out.archived)
+        d.archive(at: T.date(2026, 12, 8, 12, 1))
+        XCTAssertFalse(d.undoEat(recalcSequence: out.recalcSequence))
+        XCTAssertTrue(d.isArchived, "a manual archive stays archived")
+        XCTAssertEqual(d.archiveReason, .manual)
+        XCTAssertEqual(d.portionsEaten, 0, "the history count is still fixed")
+        XCTAssertEqual(d.portionsLeft, 4)
+    }
+
+    func testUndoReopensOnlyLastPortionArchive() throws {
+        var d = newDish(portions: 2)
+        _ = try d.eat(at: T.today)
+        let last = try d.eat(at: T.today)
+        XCTAssertTrue(last.archived)
+        XCTAssertTrue(d.undoEat(recalcSequence: last.recalcSequence))
+        XCTAssertNil(d.archiveReason)
+        XCTAssertFalse(d.isArchived)
+    }
+
+    func testRestoreKeepsArchiveReason() {
+        let d = DishState(name: "x", containerName: "y", tareGrams: 420, grossGrams: 1340, portionsTotal: 4,
+                          portionsEaten: 1, gramsPerPortionExact: 230, cookedDate: T.day(2026, 12, 5),
+                          shelfLifeDays: 5, archivedAt: T.today, lastRecalc: nil, eatenSinceRecalc: 0,
+                          archiveReason: .manual)
+        XCTAssertEqual(d.archiveReason, .manual)
+        XCTAssertEqual(ArchiveReason(rawValue: "lastPortion"), .lastPortion)
+    }
+
     // MARK: Recalc
 
     func testRecalcSpecExample() throws {

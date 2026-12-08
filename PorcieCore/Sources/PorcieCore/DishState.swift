@@ -19,6 +19,16 @@ public struct RecalcRecord: Equatable, Sendable {
     }
 }
 
+/// Why a dish moved to "Zjedené". Only `.lastPortion` can be reopened by undoing an eat.
+public enum ArchiveReason: String, Equatable, Sendable {
+    /// The last portion was eaten.
+    case lastPortion
+    /// "Hotovo, zjedené" (Adam decided, maybe with portions left).
+    case manual
+    /// An edit made the eaten portions cover the whole dish.
+    case edited
+}
+
 public enum DishStateError: Error, Equatable, Sendable {
     case archived
     case noPortionsLeft
@@ -81,6 +91,7 @@ public struct DishState: Equatable, Sendable {
     public var cookedDate: CivilDate
     public var shelfLifeDays: Int
     public var archivedAt: Date?
+    public var archiveReason: ArchiveReason?
     public var lastRecalc: RecalcRecord?
     public var eatenSinceRecalc: Int
 
@@ -98,6 +109,7 @@ public struct DishState: Equatable, Sendable {
         cookedDate = input.cookedDate
         shelfLifeDays = input.shelfLifeDays
         archivedAt = nil
+        archiveReason = nil
         lastRecalc = nil
         eatenSinceRecalc = 0
     }
@@ -105,7 +117,8 @@ public struct DishState: Equatable, Sendable {
     /// Restore from storage. `portionsLeft` is re-derived, so a stored value can never drift.
     public init(name: String, containerName: String, tareGrams: Int, grossGrams: Int, portionsTotal: Int,
                 portionsEaten: Int, gramsPerPortionExact: Double, cookedDate: CivilDate, shelfLifeDays: Int,
-                archivedAt: Date?, lastRecalc: RecalcRecord?, eatenSinceRecalc: Int) {
+                archivedAt: Date?, lastRecalc: RecalcRecord?, eatenSinceRecalc: Int,
+                archiveReason: ArchiveReason? = nil) {
         self.name = name
         self.containerName = containerName
         self.tareGrams = tareGrams
@@ -117,6 +130,7 @@ public struct DishState: Equatable, Sendable {
         self.cookedDate = cookedDate
         self.shelfLifeDays = shelfLifeDays
         self.archivedAt = archivedAt
+        self.archiveReason = archivedAt == nil ? nil : archiveReason
         self.lastRecalc = lastRecalc
         self.eatenSinceRecalc = eatenSinceRecalc
         self.portionsLeft = derivedPortionsLeft()
@@ -162,6 +176,7 @@ public struct DishState: Equatable, Sendable {
         var archivedNow = false
         if portionsLeft == 0 {
             archivedAt = date
+            archiveReason = .lastPortion
             archivedNow = true
         }
         return EatOutcome(grams: grams, portionsLeft: portionsLeft, archived: archivedNow,
@@ -179,8 +194,11 @@ public struct DishState: Equatable, Sendable {
             eatenSinceRecalc -= 1
         }
         refresh()
-        if isArchived && portionsLeft > 0 {
+        // Only an automatic "last portion" archive is reopened. A manual "Hotovo" or an edit
+        // that archived the dish stays archived (undo only fixes the counts).
+        if isArchived && archiveReason == .lastPortion && portionsLeft > 0 {
             archivedAt = nil
+            archiveReason = nil
             return true
         }
         return false
@@ -246,6 +264,7 @@ public struct DishState: Equatable, Sendable {
         var archivedNow = false
         if portionsLeft == 0 {
             archivedAt = date
+            archiveReason = .edited
             archivedNow = true
         }
         return EditOutcome(portionsLeft: portionsLeft, archived: archivedNow, keptRecalc: keptRecalc)
@@ -253,6 +272,8 @@ public struct DishState: Equatable, Sendable {
 
     /// "Hotovo, zjedené".
     public mutating func archive(at date: Date) {
-        if archivedAt == nil { archivedAt = date }
+        guard archivedAt == nil else { return }
+        archivedAt = date
+        archiveReason = .manual
     }
 }

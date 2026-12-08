@@ -155,6 +155,11 @@ public enum SlovakText {
         }
     }
 
+    /// Row in the "Zjedené" list: `včera · zjedené 4 porcie`.
+    public static func finishedSubtitle(archivedAt: Date, eaten: Int, now: Date, calendar: Calendar) -> String {
+        historyDay(archivedAt, now: now, calendar: calendar) + " · zjedené " + portionsCount(eaten)
+    }
+
     /// `230 → 220 g`
     public static func recalcChange(old: Int, new: Int) -> String {
         "\(SKFormat.number(old)) → \(SKFormat.grams(new))"

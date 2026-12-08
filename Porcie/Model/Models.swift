@@ -50,6 +50,8 @@ final class Dish {
     var cookedDay: Int = 0
     var shelfLifeDays: Int = 5
     var archivedAt: Date?
+    /// `ArchiveReason` raw value (lastPortion / manual / edited) while archived.
+    var archiveReasonRaw: String?
     var createdAt: Date = Date()
     // Latest recalculation (Prepočítať), if any.
     var recalcDate: Date?
@@ -104,7 +106,8 @@ extension Dish {
                          portionsTotal: portionsTotal, portionsEaten: portionsEaten,
                          gramsPerPortionExact: gramsPerPortionExact, cookedDate: cookedDate,
                          shelfLifeDays: shelfLifeDays, archivedAt: archivedAt, lastRecalc: recalc,
-                         eatenSinceRecalc: eatenSinceRecalc)
+                         eatenSinceRecalc: eatenSinceRecalc,
+                         archiveReason: archiveReasonRaw.flatMap(ArchiveReason.init(rawValue:)))
     }
 
     func apply(_ s: DishState) {
@@ -119,6 +122,7 @@ extension Dish {
         cookedDay = s.cookedDate.yyyymmdd
         shelfLifeDays = s.shelfLifeDays
         archivedAt = s.archivedAt
+        archiveReasonRaw = s.archiveReason?.rawValue
         recalcDate = s.lastRecalc?.date
         recalcGrossGrams = s.lastRecalc?.grossGrams
         recalcPortionsLeft = s.lastRecalc?.portionsLeft

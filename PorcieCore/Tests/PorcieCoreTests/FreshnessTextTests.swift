@@ -158,6 +158,13 @@ final class PluralAndTextTests: XCTestCase {
         XCTAssertEqual(SlovakText.grossWithContainer(1340), "1\u{00A0}340\u{00A0}g s dózou")
     }
 
+    func testFinishedSubtitle() {
+        XCTAssertEqual(SlovakText.finishedSubtitle(archivedAt: T.date(2026, 12, 7, 19, 0), eaten: 4, now: T.today,
+                                                   calendar: T.cal), "včera · zjedené 4 porcie")
+        XCTAssertEqual(SlovakText.finishedSubtitle(archivedAt: T.date(2026, 12, 5, 19, 0), eaten: 1, now: T.today,
+                                                   calendar: T.cal), "so 5.\u{00A0}12. · zjedené 1 porcia")
+    }
+
     func testWeightBelowTareMessage() {
         XCTAssertEqual(DishInputError.weightNotAboveTare(tareGrams: 180).message,
                        "Váha je menšia ako dóza (180\u{00A0}g). Váž jedlo aj s dózou.")

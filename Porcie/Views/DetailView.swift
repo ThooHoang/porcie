@@ -39,10 +39,21 @@ struct DetailView: View {
             Section { hero }
                 .listRowInsets(EdgeInsets(top: 16, leading: 20, bottom: 16, trailing: 20))
 
-            Section {
-                Button("Prepočítať podľa váhy", systemImage: "scalemass") { showRecalc = true }
-                Button("Hotovo, zjedené", systemImage: "checkmark.circle") {
-                    if dish.portionsLeft > 0 { confirmArchive = true } else { archive() }
+            if let archivedAt = dish.archivedAt {
+                Section {
+                    Label(SlovakText.finishedSubtitle(archivedAt: archivedAt, eaten: dish.portionsEaten,
+                                                      now: router.now, calendar: .current),
+                          systemImage: "checkmark.circle")
+                        .foregroundStyle(Color.porcieSecondaryText)
+                } footer: {
+                    Text("Jedlo je v zozname Zjedené. Zjedenú porciu z histórie vymažeš potiahnutím doľava.")
+                }
+            } else {
+                Section {
+                    Button("Prepočítať podľa váhy", systemImage: "scalemass") { showRecalc = true }
+                    Button("Hotovo, zjedené", systemImage: "checkmark.circle") {
+                        if dish.portionsLeft > 0 { confirmArchive = true } else { archive() }
+                    }
                 }
             }
 
@@ -68,7 +79,9 @@ struct DetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("Viac", systemImage: "ellipsis") {
-                    Button("Upraviť", systemImage: "pencil") { showEdit = true }
+                    if dish.archivedAt == nil {
+                        Button("Upraviť", systemImage: "pencil") { showEdit = true }
+                    }
                     Button("Vymazať jedlo", systemImage: "trash", role: .destructive) { confirmDelete = true }
                 }
             }
@@ -88,9 +101,9 @@ struct DetailView: View {
         .sheet(isPresented: $showEdit) {
             DishFormView(mode: .edit(dish))
         }
-        .onChange(of: dish.archivedAt) { _, newValue in
+        .onChange(of: dish.archivedAt) { oldValue, newValue in
             // Last portion eaten, edited down to zero, or "Hotovo": back to Prehľad (undo stays available).
-            if newValue != nil { router.pop() }
+            if oldValue == nil && newValue != nil { router.pop() }
         }
     }
 
@@ -146,17 +159,19 @@ struct DetailView: View {
                 .foregroundStyle(Color.porcieSecondaryText)
             }
 
-            Button {
-                attempt { try DishActions.eat(dish, context: context, router: router) }
-            } label: {
-                Label("Zjedol som porciu", systemImage: "fork.knife")
-                    .fontWeight(.semibold)
-                    .frame(maxWidth: .infinity)
+            if dish.archivedAt == nil {
+                Button {
+                    attempt { try DishActions.eat(dish, context: context, router: router) }
+                } label: {
+                    Label("Zjedol som porciu", systemImage: "fork.knife")
+                        .fontWeight(.semibold)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .foregroundStyle(Color.porcieOnAccent)
+                .disabled(dish.portionsLeft == 0)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .foregroundStyle(Color.porcieOnAccent)
-            .disabled(dish.portionsLeft == 0)
         }
     }
 

@@ -6,6 +6,7 @@ import PorcieCore
 
 enum Route: Hashable {
     case dozy
+    case zjedene
 }
 
 struct UndoBanner: Identifiable {
