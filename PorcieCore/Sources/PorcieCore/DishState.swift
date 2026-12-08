@@ -58,6 +58,8 @@ public struct EditOutcome: Equatable, Sendable {
 ///   Without a recalculation the portion size is recomputed from the edited original entry.
 ///   With a recalculation the latest recalc portion size is kept (the form says so).
 ///   Eaten portions are never forgotten; if they now cover all portions the dish is archived.
+///   If the edit lowers the total below the recalc baseline, the baseline is lowered to
+///   `newTotal + eatenSinceRecalc`, so the next eat always subtracts exactly one.
 public struct DishState: Equatable, Sendable {
     public var name: String
     public var containerName: String
@@ -217,6 +219,13 @@ public struct DishState: Equatable, Sendable {
         if !keptRecalc {
             gramsPerPortionExact = PortionMath.exactGramsPerPortion(
                 grossGrams: grossGrams, tareGrams: tareGrams, portions: portionsTotal) ?? gramsPerPortionExact
+        }
+        if var r = lastRecalc, r.portionsLeft - eatenSinceRecalc > portionsTotal {
+            // The edit lowered the total below what the re-weigh left. Lower the baseline so the
+            // count shows `portionsTotal` and every later eat subtracts exactly one.
+            // The recorded weigh-in (date, grams, portion size) stays as it was.
+            r.portionsLeft = portionsTotal + eatenSinceRecalc
+            lastRecalc = r
         }
         refresh()
         var archivedNow = false

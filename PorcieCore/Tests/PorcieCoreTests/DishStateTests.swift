@@ -177,6 +177,58 @@ final class DishStateTests: XCTestCase {
         _ = try d.recalculate(grossGrams: 1200, portionsLeft: 4, at: T.today)
         _ = try d.applyEdit(T.input(portions: 3), at: T.today)
         XCTAssertEqual(d.portionsLeft, 3)
+        XCTAssertEqual(d.lastRecalc?.grossGrams, 1200, "recorded weigh-in is kept")
+        XCTAssertEqual(d.gramsPerPortion, 195, "(1200 − 420) / 4 from the weigh-in")
+
+        // Every eat subtracts exactly one.
+        let t1 = T.date(2026, 12, 8, 13, 0)
+        XCTAssertEqual(try d.eat(at: t1).portionsLeft, 2)
+        // Undo gives exactly one back.
+        d.undoEat(ateAt: t1)
+        XCTAssertEqual(d.portionsLeft, 3)
+
+        XCTAssertEqual(try d.eat(at: T.date(2026, 12, 8, 14, 0)).portionsLeft, 2)
+        XCTAssertEqual(try d.eat(at: T.date(2026, 12, 8, 15, 0)).portionsLeft, 1)
+        let lastAt = T.date(2026, 12, 8, 16, 0)
+        let last = try d.eat(at: lastAt)
+        XCTAssertEqual(last.portionsLeft, 0)
+        XCTAssertTrue(last.archived, "three eats for three shown portions")
+
+        // Undo of the last portion reopens the dish with one portion.
+        XCTAssertTrue(d.undoEat(ateAt: lastAt))
+        XCTAssertFalse(d.isArchived)
+        XCTAssertEqual(d.portionsLeft, 1)
+        XCTAssertTrue(try d.eat(at: lastAt).archived)
+    }
+
+    func testEditAfterRecalcWithEatsBeforeEdit() throws {
+        var d = newDish()
+        _ = try d.recalculate(grossGrams: 1200, portionsLeft: 4, at: T.date(2026, 12, 7, 18, 0))
+        let e1 = T.date(2026, 12, 8, 12, 0)
+        let e2 = T.date(2026, 12, 8, 13, 0)
+        _ = try d.eat(at: e1)
+        _ = try d.eat(at: e2)
+        XCTAssertEqual(d.portionsLeft, 2)
+        // It was only 3 portions: 2 eaten, so 1 is left.
+        XCTAssertEqual(d.previewEdit(portionsTotal: 3), 2)
+        XCTAssertEqual(d.previewEdit(portionsTotal: 1), 1)
+        let out = try d.applyEdit(T.input(portions: 1), at: T.date(2026, 12, 8, 14, 0))
+        XCTAssertEqual(out.portionsLeft, 1)
+        XCTAssertFalse(out.archived)
+        XCTAssertEqual(d.lastRecalc?.portionsLeft, 3, "baseline = new total + eaten since recalc")
+        XCTAssertEqual(d.lastRecalc?.grossGrams, 1200)
+
+        let e3 = T.date(2026, 12, 8, 19, 0)
+        let last = try d.eat(at: e3)
+        XCTAssertEqual(last.portionsLeft, 0)
+        XCTAssertTrue(last.archived, "one eat for the one shown portion")
+        XCTAssertTrue(d.undoEat(ateAt: e3), "undo of the last portion reopens")
+        XCTAssertEqual(d.portionsLeft, 1)
+        // Undoing the eats from before the edit can never show more than the total.
+        d.undoEat(ateAt: e2)
+        d.undoEat(ateAt: e1)
+        XCTAssertEqual(d.portionsLeft, 1)
+        XCTAssertEqual(d.portionsEaten, 0)
     }
 
     func testRecalcAfterEdit() throws {
