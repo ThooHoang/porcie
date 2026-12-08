@@ -38,6 +38,8 @@ There is no Mac in the loop: GitHub Actions (`macos-26` runner, Xcode 26.6 pinne
 
 Push a tag like `v1.0.0`. `release.yml` builds the IPA with that version, creates a GitHub Release with `Porcie.ipa` and adds the version to `apps.json` on `main`, so SideStore sees the update. Until the first release, `apps.json` has no versions yet.
 
+Before enabling releases, configure a GitHub tag ruleset for `v*` that restricts tag creation, updates and deletion to trusted maintainers. A tag controls the workflow version, so only tag reviewed commits. The publishing job needs permission to push the feed commit to `main` and replace the release asset on reruns. If `main` requires PRs, submit the generated `apps.json` update via a PR instead of bypassing protection.
+
 ## Rules that are not obvious
 
 - **Shelf life:** the cook day is day 1. `eat by = cooked day + (days − 1)`, default 5 days, stepper 1–10. The last value is remembered per dish name (e.g. rice → 2).

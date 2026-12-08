@@ -125,7 +125,11 @@ def update(source, ipa_path, version, build, url, date, notes):
         "size": os.path.getsize(ipa_path),
         "minOSVersion": str(info.get("MinimumOSVersion", "17.0")),
     }
-    app["versions"] = [entry] + [v for v in app.get("versions", []) if v.get("version") != version]
+    versions = app.get("versions", [])
+    # A rerun for an existing version must not put it ahead of newer releases.
+    index = next((i for i, v in enumerate(versions) if v.get("version") == version), 0)
+    app["versions"] = [v for v in versions if v.get("version") != version]
+    app["versions"].insert(index, entry)
     return source
 
 
